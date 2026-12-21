@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MyDesktopWife Spine Viewer</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent !important;
+    font-family: "Segoe UI", sans-serif;
+  }
+
+  #stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 6px;
+  }
+
+  #bubble-lane {
+    position: relative;
+    width: 136px;
+    height: 100%;
+    flex-shrink: 0;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  #bubble-wrap {
+    position: absolute;
+    right: 2px;
+    top: 4px;
+    display: flex;
+    align-items: center;
+    opacity: 0;
+    pointer-events: none;
+    transform-origin: right center;
+    transition: opacity 0.22s ease;
+    cursor: pointer;
+  }
+
+  #bubble-wrap.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #bubble-card {
+    background: rgba(23, 27, 42, 0.95);
+    border: 1.2px solid #E6A8C8;
+    border-radius: 16px;
+    padding: 5px 9px;
+    max-width: 126px;
+    max-height: 92px;
+    overflow: hidden;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+  }
+
+  #bubble-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+
+  #bubble-badge {
+    font-size: 8.5px;
+    font-weight: 600;
+    color: #E6A8C8;
+    white-space: nowrap;
+  }
+
+  #lang-badge {
+    background: #2A304A;
+    color: #C9D2EE;
+    font-size: 7.5px;
+    font-weight: 700;
+    padding: 0.5px 4px;
+    border-radius: 4px;
+  }
+
+  #bubble-text {
+    font-size: 9px;
+    line-height: 11.5px;
+    color: #F5F7FC;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+
+  #bubble-tail {
+    width: 0;
+    height: 0;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 6px solid #E6A8C8;
+    margin-left: -1px;
+    flex-shrink: 0;
+  }
+
+  #char-box {
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    cursor: pointer;
+    transform-origin: center bottom;
+  }
+
+  #char-box.hop {
+    animation: hopAnim 0.34s ease-out;
+  }
+
+  @keyframes hopAnim {
+    0%   { transform: translateY(0); }
+    40%  { transform: translateY(-10px); }
+    75%  { transform: translateY(1px); }
+    100% { transform: translateY(0); }
+  }
+
+  #spine-canvas {
+    display: block;
+    background: transparent;
+    transform-origin: center center;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bubble-lane">
+    <div id="bubble-wrap">
+      <div id="bubble-card">
+        <div id="bubble-header">
+          <span id="bubble-badge">♥ Marian</span>
+          <span id="lang-badge">JP</span>
+        </div>
+        <div id="bubble-text"></div>
+      </div>
+      <div id="bubble-tail"></div>
+    </div>
+  </div>
+
+  <div id="char-box">
+    <canvas id="spine-canvas"></canvas>
+  </div>
+</div>
+
+<script src="https://app.local/Spine/runtime/spine-webgl.js"></script>
+<script>
+(() => {
+  const post = (obj) => {
+    try {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage(obj);
+      }
+    } catch (_) {}
+  };
+
+  window.addEventListener('error', (e) => {
+    post({ type: 'jsError', message: `${e.message} (${e.filename}:${e.lineno})` });
+  });
+
+  // All 4 skins now run authentic Spine 4.1 animations!
+  const SPINE_SKINS = {
+    last_affection_cover: {
+      kind: 'combat',
+      aspectW: 1.18,
+      aspectH: 1.04,
+      cover: {
+        skel: 'https://app.local/Spine/c019_01/cover/c019_01_cover_00.skel',
+        atlas: 'https://app.local/Spine/c019_01/cover/c019_01_cover_00.atlas'
+      },
+      aim: {
+        skel: 'https://app.local/Spine/c019_01/aim/c019_01_aim_00.skel',
+        atlas: 'https://app.local/Spine/c019_01/aim/c019_01_aim_00.atlas'
+      }
+    },
+    queen_cover: {
+      kind: 'combat',
+      aspectW: 1.18,
+      aspectH: 1.04,
+      cover: {
+        skel: 'https://app.local/Spine/c019/cover/c019_cover_00.skel',
+        atlas: 'https://app.local/Spine/c019/cover/c019_cover_00.atlas'
+      },
+      aim: {
+        skel: 'https://app.local/Spine/c019/aim/c019_aim_00.skel',
+        atlas: 'https://app.local/Spine/c019/aim/c019_aim_00.atlas'
+      }
+    },
+    last_affection_fb: {
+      kind: 'standing',
+      aspectW: 0.96,
+      aspectH: 1.15,
+      standing: {
+        skel: 'https://app.local/Spine/c019_01/standing/c019_01_00.skel',
+        atlas: 'https://app.local/Spine/c019_01/standing/c019_01_00.atlas'
+      }
+    },
+    queen_fb: {
+      kind: 'standing',
+      aspectW: 1.24,
+      aspectH: 1.15,
+      standing: {
+        skel: 'https://app.local/Spine/c019/standing/c019_00.skel',
+        atlas: 'https://app.local/Spine/c019/standing/c019_00.atlas'
+      }
+    }
+  };
+
+  const canvas = document.getElementById('spine-canvas');
+  const charBox = document.getElementById('char-box');
+  const bubbleWrap = document.getElementById('bubble-wrap');
+  const bubbleCard = document.getElementById('bubble-card');
+  const bubbleBadge = document.getElementById('bubble-badge');
+  const langBadge = document.getElementById('lang-badge');
+  const bubbleText = document.getElementById('bubble-text');
+  const bubbleTail = document.getElementById('bubble-tail');
+
+  let state = {
+    skin: 'last_affection_cover',
+    kind: 'combat', // 'combat' or 'standing'
+    scale: 0.72,
+    flip: false,
+    lockPosition: false,
+    bubbleScale: 1.0,
+    bubbleOffsetX: 78,
+    bubbleOffsetY: 8,
+    lang: 'JP',
+    bubbleVisible: false
+  };
+
+  // Combat state machine (sitting cover <-> aim)
+  let combatPhase = 'cover_idle';
+  let phaseTimer = 0;
+  let fireTotalDuration = 0;
+  let wantShooting = false;
+
+  // Standing Lobby action timer (60 FPS while playing 'action', 20 FPS during 'idle')
+  let standingActionRemaining = 0;
+
+  // Smooth aim_x / aim_y tracking (0..1)
+  let targetAimX = 0.5;
+  let targetAimY = 0.5;
+  let smoothAimX = 0.5;
+  let smoothAimY = 0.5;
+  let aimXTrack = null;
+  let aimYTrack = null;
+
+  let curViewLeft = 0, curViewBottom = 0, curViewW = 1, curViewH = 1;
+  let muzzleReportCounter = 0;
+
+  let gl = null;
+  let shader = null;
+  let batcher = null;
+  let mvp = null;
+  let skeletonRenderer = null;
+  let assetManager = null;
+
+  let models = { cover: null, aim: null, standing: null };
+  let activeSkinLoaded = null;
+  let loadingToken = 0;
+
+  let lastFrameTime = performance.now();
+  let lastRenderStamp = 0;
+  let isPaused = false;
+  let reloadCooldown = 0;
+  let rafId = 0;
+  const IDLE_FRAME_MS = 1000 / 20; // 20 FPS idle, 60 FPS during shooting / transitions / Lobby action!
+  let hitmapDirty = false;
+  let bubbleHideTimer = null;
+
+  function initWebGL() {
+    if (gl) return true;
+    const config = { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false, antialias: false, powerPreference: 'low-power' };
+    gl = canvas.getContext('webgl2', config) || canvas.getContext('webgl', config);
+    if (!gl) {
+      post({ type: 'jsError', message: 'WebGL context creation failed' });
+      return false;
+    }
+    shader = spine.Shader.newTwoColoredTextured(gl);
+    batcher = new spine.PolygonBatcher(gl);
+    mvp = new spine.Matrix4();
+    skeletonRenderer = new spine.SkeletonRenderer(gl);
+    skeletonRenderer.premultipliedAlpha = true;
+    assetManager = new spine.AssetManager(gl);
+    return true;
+  }
+
+  function buildModel(skelPath, atlasPath, defaultAnim, defaultMix) {
+    const atlas = assetManager.require(atlasPath);
+    const atlasLoader = new spine.AtlasAttachmentLoader(atlas);
+    const skelBinary = new spine.SkeletonBinary(atlasLoader);
+    const skelData = skelBinary.readSkeletonData(assetManager.require(skelPath));
+    const skeleton = new spine.Skeleton(skelData);
+    skeleton.setToSetupPose();
+
+    const animStateData = new spine.AnimationStateData(skelData);
+    animStateData.defaultMix = defaultMix;
+    const animState = new spine.AnimationState(animStateData);
+
+    const anim = skelData.findAnimation(defaultAnim) || skelData.animations[0];
+    if (anim) {
+      animState.setAnimation(0, anim.name, true);
+    }
+    animState.update(0);
+    animState.apply(skeleton);
+    skeleton.updateWorldTransform();
+
+    const offset = new spine.Vector2();
+    const size = new spine.Vector2();
+    skeleton.getBounds(offset, size, []);
+
+    const muzzleBone = skeleton.findBone('sphere_fx1') || skeleton.findBone('hand_r') || skeleton.findBone('arm_b_r');
+    return { skeleton, state: animState, data: skelData, offset, size, muzzleBone };
+  }
+
+  function loadSpineSkin(skinId) {
+    if (!initWebGL()) return;
+    const def = SPINE_SKINS[skinId] || SPINE_SKINS.last_affection_cover;
+    state.kind = def.kind;
+
+    if (activeSkinLoaded === skinId && ((def.kind === 'combat' && models.cover && models.aim) || (def.kind === 'standing' && models.standing))) {
+      applyLayoutSize();
+      return;
+    }
+
+    const token = ++loadingToken;
+    models = { cover: null, aim: null, standing: null };
+    aimXTrack = null;
+    aimYTrack = null;
+    combatPhase = 'cover_idle';
+    wantShooting = false;
+    reloadCooldown = 0;
+    standingActionRemaining = 0;
+
+    // Free old skin's GPU textures immediately so VRAM stays minimal!
+    if (assetManager) {
+      try { assetManager.dispose(); } catch (_) {}
+    }
+    assetManager = new spine.AssetManager(gl);
+
+    if (def.kind === 'combat') {
+      assetManager.loadBinary(def.cover.skel);
+      assetManager.loadTextureAtlas(def.cover.atlas);
+      assetManager.loadBinary(def.aim.skel);
+      assetManager.loadTextureAtlas(def.aim.atlas);
+    } else {
+      assetManager.loadBinary(def.standing.skel);
+      assetManager.loadTextureAtlas(def.standing.atlas);
+    }
+
+    function pollLoad() {
+      if (token !== loadingToken) return;
+      if (assetManager.isLoadingComplete()) {
+        try {
+          if (def.kind === 'combat') {
+            models.cover = buildModel(def.cover.skel, def.cover.atlas, 'cover_idle', 0.12);
+            models.aim = buildModel(def.aim.skel, def.aim.atlas, 'aim_idle', 0.12);
+            if (models.aim.data.findAnimation('aim_x')) {
+              aimXTrack = models.aim.state.setAnimation(1, 'aim_x', false);
+              aimXTrack.timeScale = 0;
+              aimXTrack.trackTime = 0.5;
+            }
+            if (models.aim.data.findAnimation('aim_y')) {
+              aimYTrack = models.aim.state.setAnimation(2, 'aim_y', false);
+              aimYTrack.timeScale = 0;
+              aimYTrack.trackTime = 0.5;
+            }
+          } else {
+            models.standing = buildModel(def.standing.skel, def.standing.atlas, 'idle', 0.22);
+          }
+
+          activeSkinLoaded = skinId;
+          applyLayoutSize();
+          hitmapDirty = true;
+          post({ type: 'coverSettled' });
+          post({ type: 'spineReady', skin: skinId });
+        } catch (err) {
+          post({ type: 'jsError', message: 'Spine load error: ' + err.message });
+        }
+      } else {
+        requestAnimationFrame(pollLoad);
+      }
+    }
+    requestAnimationFrame(pollLoad);
+  }
+
+  function applyLayoutSize() {
+    const def = SPINE_SKINS[state.skin] || SPINE_SKINS.last_affection_cover;
+    const baseH = 380 * Math.max(0.35, Math.min(1.8, state.scale));
+    const w = Math.round(baseH * def.aspectW);
+    const h = Math.round(baseH * def.aspectH);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    canvas.style.transform = state.flip ? 'scaleX(-1)' : 'scaleX(1)';
+    charBox.style.width = w + 'px';
+    charBox.style.height = h + 'px';
+
+    applyBubbleTransform();
+    hitmapDirty = true;
+  }
+
+  function applyBubbleTransform() {
+    const s = Math.max(0.6, Math.min(1.6, state.bubbleScale));
+    bubbleWrap.style.transform = `translate(${state.bubbleOffsetX}px, ${state.bubbleOffsetY}px) scale(${s})`;
+    reportBubbleRect();
+  }
+
+  function reportBubbleRect() {
+    if (!state.bubbleVisible) {
+      post({ type: 'bubbleRect', visible: false, x: 0, y: 0, w: 0, h: 0 });
+      return;
+    }
+    const r = bubbleWrap.getBoundingClientRect();
+    post({
+      type: 'bubbleRect',
+      visible: true,
+      x: Math.floor(r.left) - 4,
+      y: Math.floor(r.top) - 4,
+      w: Math.ceil(r.width) + 8,
+      h: Math.ceil(r.height) + 8
+    });
+  }
+
+  function computeProjectionFor(ref, active, cw, ch) {
+    const isStanding = state.kind === 'standing';
+    const padX = ref.size.x * (isStanding ? 0.08 : 0.14);
+    const padTop = ref.size.y * (isStanding ? 0.06 : 0.22);
+    const padBot = ref.size.y * (isStanding ? 0.02 : 0.03);
+
+    const boxW = ref.size.x + padX * 2;
+    const boxH = ref.size.y + padTop + padBot;
+    const canvasAspect = cw / ch;
+    const boxAspect = boxW / boxH;
+
+    let viewW = boxW;
+    let viewH = boxH;
+    if (canvasAspect > boxAspect) viewW = viewH * canvasAspect;
+    else viewH = viewW / canvasAspect;
+
+    const centerX = active.offset.x + active.size.x * 0.5;
+    const bottomY = active.offset.y - padBot;
+
+    return { left: centerX - viewW * 0.5, bottom: bottomY, w: viewW, h: viewH };
+  }
+
+  function computeSilhouetteUnion() {
+    const r = charBox.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1 || !gl) return;
+
+    const ref = state.kind === 'standing' ? models.standing : models.cover;
+    if (!ref) return;
+
+    try {
+      const cw = canvas.width;
+      const ch = canvas.height;
+      const gw = 64;
+      const gh = 64;
+      const union = new Uint8Array(gw * gh);
+      const pixels = new Uint8Array(cw * ch * 4);
+
+      const track0 = ref.state.getCurrent(0);
+      const savedTime = track0 ? track0.trackTime : 0;
+      const idleName = state.kind === 'standing' ? 'idle' : 'cover_idle';
+      const idleAnim = ref.data.findAnimation(idleName) || ref.data.animations[0];
+      const dur = idleAnim ? idleAnim.duration : 2.0;
+
+      const proj = computeProjectionFor(ref, ref, cw, ch);
+      mvp.ortho2d(proj.left, proj.bottom, proj.w, proj.h);
+
+      const sampleCount = 6;
+      for (let s = 0; s < sampleCount; s++) {
+        if (idleAnim) {
+          ref.skeleton.setToSetupPose();
+          idleAnim.apply(ref.skeleton, 0, (dur * s) / sampleCount, true, null, 1, spine.MixBlend.first, spine.MixDirection.in);
+          ref.skeleton.updateWorldTransform();
+        }
+
+        gl.viewport(0, 0, cw, ch);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        shader.bind();
+        shader.setUniformi(spine.Shader.SAMPLER, 0);
+        shader.setUniform4x4f(spine.Shader.MVP_MATRIX, mvp.values);
+        batcher.begin(shader);
+        skeletonRenderer.vertexEffect = null;
+        skeletonRenderer.draw(batcher, ref.skeleton);
+        batcher.end();
+        shader.unbind();
+
+        gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+
+        for (let py = 0; py < ch; py += 2) {
+          const gy = Math.min(gh - 1, Math.floor(((ch - 1 - py) * gh) / ch));
+          const rowOff = py * cw * 4;
+          for (let px = 0; px < cw; px += 2) {
+            if (pixels[rowOff + px * 4 + 3] > 3) {
+              const pxMapped = state.flip ? (cw - 1 - px) : px;
+              const gx = Math.min(gw - 1, Math.floor((pxMapped * gw) / cw));
+              union[gy * gw + gx] = 1;
+            }
+          }
+        }
+      }
+
+      if (track0) {
+        track0.trackTime = savedTime;
+        ref.state.apply(ref.skeleton);
+        ref.skeleton.updateWorldTransform();
+      }
+
+      const dilated = new Uint8Array(gw * gh);
+      const rad = 2;
+      for (let gy = 0; gy < gh; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          if (!union[gy * gw + gx]) continue;
+          const yMin = Math.max(0, gy - rad), yMax = Math.min(gh - 1, gy + rad);
+          const xMin = Math.max(0, gx - rad), xMax = Math.min(gw - 1, gx + rad);
+          for (let ny = yMin; ny <= yMax; ny++) {
+            for (let nx = xMin; nx <= xMax; nx++) {
+              dilated[ny * gw + nx] = 1;
+            }
+          }
+        }
+      }
+
+      let bits = '';
+      for (let i = 0; i < dilated.length; i++) bits += dilated[i] ? '1' : '0';
+
+      post({
+        type: 'hitmap',
+        mode: 'grid',
+        gw, gh,
+        x: Math.floor(r.left),
+        y: Math.floor(r.top),
+        w: Math.ceil(r.width),
+        h: Math.ceil(r.height),
+        data: bits
+      });
+    } catch (_) {
+      post({
+        type: 'hitmap',
+        mode: 'box',
+        x: Math.floor(r.left),
+        y: Math.floor(r.top),
+        w: Math.ceil(r.width),
+        h: Math.ceil(r.height)
+      });
+    }
+  }
+
+  // --- Standing Lobby Touch Animation (authentic NIKKE 'action'!) ---
+  function triggerStandingLobbyAction() {
+    if (state.kind !== 'standing' || !models.standing) return;
+    const actionAnim = models.standing.data.findAnimation('action');
+    const idleAnim = models.standing.data.findAnimation('idle');
+    if (actionAnim) {
+      models.standing.state.setAnimation(0, actionAnim.name, false);
+      if (idleAnim) {
+        models.standing.state.addAnimation(0, idleAnim.name, true, 0);
+      }
+      standingActionRemaining = actionAnim.duration + 0.25;
+      post({ type: 'actionStart' });
+    }
+  }
+
+  // --- Sitting Hand-Clasping Charge/Reload Animation ('cover_reload', 2.50s) on click & water/schedule reminders! ---
+  function triggerCoverCharge() {
+    if (state.kind !== 'combat' || !models.cover) return;
+    if (wantShooting || combatPhase !== 'cover_idle') return;
+
+    const reloadAnim = models.cover.data.findAnimation('cover_reload');
+    const idleAnim = models.cover.data.findAnimation('cover_idle');
+    if (reloadAnim) {
+      models.cover.state.setAnimation(0, reloadAnim.name, false);
+      if (idleAnim) models.cover.state.addAnimation(0, idleAnim.name, true, 0);
+      reloadCooldown = reloadAnim.duration + 0.15;
+      post({ type: 'actionStart' });
+    }
+  }
+
+  // --- Combat Transition State Machine ---
+  function beginShootingSequence() {
+    if (state.kind !== 'combat' || !models.cover || !models.aim) return;
+    wantShooting = true;
+    reloadCooldown = 0;
+
+    if (combatPhase === 'firing' || combatPhase === 'aim_enter' || combatPhase === 'cover_to_aim') return;
+
+    if (combatPhase === 'aim_to_cover') {
+      combatPhase = 'firing';
+      models.aim.state.setAnimation(0, 'aim_fire', true);
+      post({ type: 'shootStart' });
+      post({ type: 'firingActive', active: true });
+      return;
+    }
+
+    combatPhase = 'cover_to_aim';
+    phaseTimer = 0;
+    fireTotalDuration = 0;
+    const cToAim = models.cover.data.findAnimation('to_aim');
+    if (cToAim) models.cover.state.setAnimation(0, 'to_aim', false);
+    post({ type: 'shootStart' });
+  }
+
+  function endShootingSequence() {
+    wantShooting = false;
+    if (state.kind !== 'combat' || !models.cover || !models.aim) return;
+
+    post({ type: 'firingActive', active: false });
+
+    if (combatPhase === 'cover_to_aim') {
+      combatPhase = 'cover_return';
+      phaseTimer = 0;
+      if (models.cover.data.findAnimation('to_cover')) {
+        models.cover.state.setAnimation(0, 'to_cover', false);
+        models.cover.state.addAnimation(0, 'cover_idle', true, 0);
+      } else {
+        models.cover.state.setAnimation(0, 'cover_idle', true);
+      }
+      post({ type: 'shootEnd' });
+      return;
+    }
+
+    if (combatPhase === 'firing' || combatPhase === 'aim_enter') {
+      combatPhase = 'aim_to_cover';
+      phaseTimer = 0;
+      if (models.aim.data.findAnimation('to_cover')) {
+        models.aim.state.setAnimation(0, 'to_cover', false);
+      }
+      post({ type: 'shootEnd' });
+    }
+  }
+
+  function updateCombatMachine(dt) {
+    phaseTimer += dt;
+
+    if (combatPhase === 'cover_to_aim') {
+      if (phaseTimer >= 0.16) {
+        if (!wantShooting) { endShootingSequence(); return; }
+        combatPhase = 'aim_enter';
+        phaseTimer = 0;
+        if (models.aim.data.findAnimation('to_aim')) {
+          models.aim.state.setAnimation(0, 'to_aim', false);
+          models.aim.state.addAnimation(0, 'aim_fire', true, 0);
+        } else {
+          models.aim.state.setAnimation(0, 'aim_fire', true);
+        }
+      }
+    } else if (combatPhase === 'aim_enter') {
+      if (phaseTimer >= 0.10) {
+        combatPhase = 'firing';
+        phaseTimer = 0;
+        if (wantShooting) post({ type: 'firingActive', active: true });
+        else endShootingSequence();
+      }
+    } else if (combatPhase === 'firing') {
+      fireTotalDuration += dt;
+      if (!wantShooting) endShootingSequence();
+    } else if (combatPhase === 'aim_to_cover') {
+      if (phaseTimer >= 0.17) {
+        combatPhase = 'cover_return';
+        phaseTimer = 0;
+        const hasToCover = !!models.cover.data.findAnimation('to_cover');
+        const hasReload = !!models.cover.data.findAnimation('cover_reload');
+        if (hasToCover) {
+          models.cover.state.setAnimation(0, 'to_cover', false);
+          if (hasReload && fireTotalDuration >= 0.65) {
+            models.cover.state.addAnimation(0, 'cover_reload', false, 0);
+            reloadCooldown = 2.6;
+          }
+          models.cover.state.addAnimation(0, 'cover_idle', true, 0);
+        } else if (hasReload && fireTotalDuration >= 0.65) {
+          models.cover.state.setAnimation(0, 'cover_reload', false);
+          models.cover.state.addAnimation(0, 'cover_idle', true, 0);
+          reloadCooldown = 2.6;
+        } else {
+          models.cover.state.setAnimation(0, 'cover_idle', true);
+        }
+      }
+    } else if (combatPhase === 'cover_return') {
+      if (phaseTimer >= 0.22) {
+        combatPhase = 'cover_idle';
+        phaseTimer = 0;
+        if (reloadCooldown <= 0) {
+          post({ type: 'coverSettled' });
+        }
+      }
+    }
+  }
+
+  function isAimPhase() {
+    return state.kind === 'combat' && (combatPhase === 'aim_enter' || combatPhase === 'firing' || combatPhase === 'aim_to_cover');
+  }
+
+  function reportMuzzleScreenLocal(activeModel) {
+    if (!activeModel || !activeModel.muzzleBone) return;
+    const b = activeModel.muzzleBone;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) return;
+
+    let normX = (b.worldX - curViewLeft) / curViewW;
+    const normY = 1.0 - ((b.worldY - curViewBottom) / curViewH);
+    if (state.flip) normX = 1.0 - normX;
+
+    post({ type: 'muzzle', x: rect.left + normX * rect.width, y: rect.top + normY * rect.height });
+  }
+
+  function scheduleNextFrame() {
+    if (!isPaused && !rafId) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  }
+
+  function renderFrame(now) {
+    rafId = 0;
+    if (isPaused) return;
+    scheduleNextFrame();
+    if (document.hidden || !gl) return;
+
+    const isStanding = state.kind === 'standing';
+    if (isStanding && !models.standing) return;
+    if (!isStanding && (!models.cover || !models.aim)) return;
+
+    // Adaptive FPS: 20 FPS idle, full 60 FPS during combat / reload / standing Lobby action!
+    const isHighFps = isStanding
+      ? (standingActionRemaining > 0)
+      : (combatPhase !== 'cover_idle' || reloadCooldown > 0);
+
+    if (!isHighFps && (now - lastRenderStamp) < IDLE_FRAME_MS - 1) {
+      return;
+    }
+    lastRenderStamp = now;
+
+    const dt = Math.min((now - lastFrameTime) / 1000, 0.08);
+    lastFrameTime = now;
+
+    if (isStanding) {
+      if (standingActionRemaining > 0) {
+        standingActionRemaining = Math.max(0, standingActionRemaining - dt);
+        if (standingActionRemaining === 0) {
+          post({ type: 'coverSettled' });
+        }
+      }
+    } else {
+      if (reloadCooldown > 0) {
+        reloadCooldown = Math.max(0, reloadCooldown - dt);
+        if (reloadCooldown === 0 && combatPhase === 'cover_idle') {
+          post({ type: 'coverSettled' });
+        }
+      }
+      updateCombatMachine(dt);
+
+      const aimLerp = 1 - Math.exp(-16 * dt);
+      smoothAimX += (targetAimX - smoothAimX) * aimLerp;
+      smoothAimY += (targetAimY - smoothAimY) * aimLerp;
+      if (aimXTrack) aimXTrack.trackTime = Math.max(0, Math.min(1, smoothAimX));
+      if (aimYTrack) aimYTrack.trackTime = Math.max(0, Math.min(1, smoothAimY));
+    }
+
+    const ref = isStanding ? models.standing : models.cover;
+    const active = isStanding ? models.standing : (isAimPhase() ? models.aim : models.cover);
+
+    if (hitmapDirty && !isAimPhase()) {
+      hitmapDirty = false;
+      computeSilhouetteUnion();
+    }
+
+    active.state.update(dt);
+    active.state.apply(active.skeleton);
+    active.skeleton.updateWorldTransform();
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const proj = computeProjectionFor(ref, active, canvas.width, canvas.height);
+    curViewLeft = proj.left;
+    curViewBottom = proj.bottom;
+    curViewW = proj.w;
+    curViewH = proj.h;
+
+    mvp.ortho2d(curViewLeft, curViewBottom, curViewW, curViewH);
+
+    shader.bind();
+    shader.setUniformi(spine.Shader.SAMPLER, 0);
+    shader.setUniform4x4f(spine.Shader.MVP_MATRIX, mvp.values);
+
+    batcher.begin(shader);
+    skeletonRenderer.vertexEffect = null;
+    skeletonRenderer.draw(batcher, active.skeleton);
+    batcher.end();
+    shader.unbind();
+
+    if (!isStanding && (combatPhase === 'firing' || combatPhase === 'aim_enter')) {
+      muzzleReportCounter++;
+      if (muzzleReportCounter % 2 === 0) {
+        reportMuzzleScreenLocal(active);
+      }
+    }
+  }
+  scheduleNextFrame();
+
+  // --- Pointer Interactions ---
+  let pointerDown = false;
+  let isDragging = false;
+  let isForceDrag = false;
+  let isShootingHold = false;
+  let holdTimer = null;
+  let startScreenX = 0, startScreenY = 0;
+  let lastScreenX = 0, lastScreenY = 0;
+
+  charBox.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    pointerDown = true;
+    isDragging = false;
+    isForceDrag = e.shiftKey;
+    isShootingHold = false;
+    startScreenX = lastScreenX = e.screenX;
+    startScreenY = lastScreenY = e.screenY;
+    try { charBox.setPointerCapture(e.pointerId); } catch (_) {}
+
+    if (isForceDrag) {
+      isDragging = true;
+      post({ type: 'dragStart' });
+      return;
+    }
+
+    // Hold-to-shoot ONLY on combat sitting skins; standing skins use click -> Lobby 'action'!
+    if (state.kind === 'combat') {
+      const holdDelay = state.lockPosition ? 140 : 340;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        if (pointerDown && !isDragging) {
+          isShootingHold = true;
+          beginShootingSequence();
+        }
+      }, holdDelay);
+    }
+  });
+
+  charBox.addEventListener('pointermove', (e) => {
+    if (!pointerDown || isShootingHold) return;
+
+    if (!state.lockPosition || isForceDrag) {
+      const totalDx = e.screenX - startScreenX;
+      const totalDy = e.screenY - startScreenY;
+      if (!isDragging && (Math.abs(totalDx) > 4 || Math.abs(totalDy) > 4)) {
+        isDragging = true;
+        clearTimeout(holdTimer);
+        post({ type: 'dragStart' });
+      }
+      if (isDragging) {
+        const dx = e.screenX - lastScreenX;
+        const dy = e.screenY - lastScreenY;
+        lastScreenX = e.screenX;
+        lastScreenY = e.screenY;
+        if (dx !== 0 || dy !== 0) {
+          post({ type: 'dragMove', dx, dy, force: isForceDrag });
+        }
+      }
+    }
+  });
+
+  function finishPointer(e) {
+    if (!pointerDown) return;
+    pointerDown = false;
+    clearTimeout(holdTimer);
+    try { charBox.releasePointerCapture(e.pointerId); } catch (_) {}
+
+    if (isShootingHold) {
+      isShootingHold = false;
+      endShootingSequence();
+    } else if (isDragging) {
+      isDragging = false;
+      post({ type: 'dragEnd' });
+    } else {
+      // Quick click: on standing skins -> play authentic NIKKE Lobby 'action' + costume voice!
+      if (state.kind === 'standing') {
+        triggerStandingLobbyAction();
+      }
+      post({ type: 'click' });
+    }
+  }
+
+  charBox.addEventListener('pointerup', finishPointer);
+  charBox.addEventListener('pointercancel', (e) => {
+    if (isShootingHold) return;
+    finishPointer(e);
+  });
+
+  charBox.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    post({ type: 'contextMenu', screenX: e.screenX, screenY: e.screenY });
+  });
+
+  charBox.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    post({ type: 'wheel', delta: e.deltaY });
+  }, { passive: false });
+
+  bubbleWrap.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    hideBubble();
+  });
+
+  function showBubble(badge, text, accentHex, lang, durationSec) {
+    clearTimeout(bubbleHideTimer);
+    bubbleBadge.textContent = badge;
+    bubbleBadge.style.color = accentHex;
+    bubbleCard.style.borderColor = accentHex;
+    bubbleTail.style.borderLeftColor = accentHex;
+    bubbleText.textContent = text;
+    langBadge.textContent = lang || state.lang;
+
+    state.bubbleVisible = true;
+    bubbleWrap.classList.add('visible');
+    requestAnimationFrame(reportBubbleRect);
+
+    bubbleHideTimer = setTimeout(hideBubble, (durationSec || 12) * 1000);
+  }
+
+  function hideBubble() {
+    clearTimeout(bubbleHideTimer);
+    state.bubbleVisible = false;
+    bubbleWrap.classList.remove('visible');
+    reportBubbleRect();
+  }
+
+  function triggerHop() {
+    if (state.kind === 'standing') {
+      // Standing Lobby skin plays gentle reaction on reminders too if idle
+      if (standingActionRemaining <= 0) triggerStandingLobbyAction();
+      return;
+    }
+    // Sitting skin plays the smooth in-game charge animation (cover -> to_aim -> aim_idle -> to_cover -> cover_idle)!
+    triggerCoverCharge();
+  }
+
+  window.marianApi = {
+    applyConfig(cfg) {
+      state.skin = cfg.skin || 'last_affection_cover';
+      state.scale = cfg.scale || 0.72;
+      state.flip = !!cfg.flip;
+      state.lockPosition = !!cfg.lockPosition;
+      state.bubbleScale = cfg.bubbleScale || 1.0;
+      state.bubbleOffsetX = cfg.bubbleOffsetX ?? 78;
+      state.bubbleOffsetY = cfg.bubbleOffsetY ?? 8;
+      state.lang = cfg.lang || 'JP';
+      langBadge.textContent = state.lang;
+
+      loadSpineSkin(state.skin);
+    },
+    setPaused(paused) {
+      isPaused = !!paused;
+      if (isPaused) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      } else {
+        lastFrameTime = performance.now();
+        lastRenderStamp = 0;
+        scheduleNextFrame();
+      }
+    },
+    setAim(nx, ny) {
+      targetAimX = Math.max(0, Math.min(1, nx));
+      targetAimY = Math.max(0, Math.min(1, ny));
+    },
+    forceStopShooting() {
+      pointerDown = false;
+      isShootingHold = false;
+      clearTimeout(holdTimer);
+      endShootingSequence();
+    },
+    showBubble(badge, text, accentHex, lang, durationSec) {
+      showBubble(badge, text, accentHex, lang, durationSec);
+    },
+    previewBubble(lang) {
+      if (!state.bubbleVisible) {
+        showBubble('♥ Marian', 'Vị trí ô thoại như thế này đã vừa ý Chỉ huy chưa~', '#E6A8C8', lang, 8);
+      } else {
+        clearTimeout(bubbleHideTimer);
+        bubbleHideTimer = setTimeout(hideBubble, 8000);
+        reportBubbleRect();
+      }
+    },
+    hop() {
+      triggerHop();
+    }
+  };
+
+  post({ type: 'viewerReady' });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<Window x:Class="MyDesktopWife.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="MyDesktopWife"
+        WindowStyle="None"
+        AllowsTransparency="False"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Width="480"
+        Height="310"
+        UseLayoutRounding="True">
+
+    <Grid Background="Transparent">
+        <wv2:WebView2 x:Name="SpineWebView"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      DefaultBackgroundColor="Transparent"/>
+
+        <Grid.ContextMenu>
+            <ContextMenu x:Name="MarianContextMenu" Opened="MarianContextMenu_Opened">
+                <MenuItem Header="📅 Quản lý Lịch trình &amp; Cài đặt" Click="MenuOpenManager_Click" FontWeight="SemiBold"/>
+                <MenuItem Header="💧 Nhắc uống nước ngay" Click="MenuTestWater_Click"/>
+                <Separator/>
+                <MenuItem x:Name="MenuVoiceRoot" Header="🎙️ Giọng nói &amp; Âm lượng">
+                    <MenuItem x:Name="MenuVoiceJp" Header="🇯🇵 Tiếng Nhật (JP)" IsCheckable="True" Click="MenuVoiceJp_Click"/>
+                    <MenuItem x:Name="MenuVoiceEn" Header="🇺🇸 Tiếng Anh (EN)" IsCheckable="True" Click="MenuVoiceEn_Click"/>
+                    <Separator/>
+                    <MenuItem Header="🔊 Tăng âm lượng (+10%)" Click="MenuVolumeUp_Click"/>
+                    <MenuItem Header="🔉 Giảm âm lượng (-10%)" Click="MenuVolumeDown_Click"/>
+                    <MenuItem x:Name="MenuMute" Header="🔇 Tắt tiếng" IsCheckable="True" Click="MenuMute_Click"/>
+                </MenuItem>
+                <MenuItem Header="🔊 Tăng âm lượng (+10%)" Click="MenuVolumeUp_Click"/>
+                <MenuItem Header="🔉 Giảm âm lượng (-10%)" Click="MenuVolumeDown_Click"/>
+                <MenuItem x:Name="MenuSkinsRoot" Header="👗 Đổi trang phục Marian"/>
+                <Separator/>
+                <MenuItem x:Name="MenuFlip" Header="↔️ Lật trái / phải" IsCheckable="True" Click="MenuFlip_Click"/>
+                <MenuItem x:Name="MenuLock" Header="🔒 Khóa vị trí" IsCheckable="True" Click="MenuLock_Click"/>
+                <MenuItem Header="📍 Đặt về góc Taskbar" Click="MenuResetPos_Click"/>
+                <Separator/>
+                <MenuItem Header="👁️ Tạm ẩn Marian" Click="MenuHide_Click"/>
+                <MenuItem Header="❌ Thoát" Click="MenuExit_Click"/>
+            </ContextMenu>
+        </Grid.ContextMenu>
+    </Grid>
+</Window>

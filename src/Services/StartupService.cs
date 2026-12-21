@@ -1,0 +1,50 @@
+using Microsoft.Win32;
+
+namespace MyDesktopWife.Services;
+
+public static class StartupService
+{
+    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string AppName = "MyDesktopWife";
+    private const string LegacyAppName = "MarianCompanion";
+
+    public static bool IsEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false);
+            return key?.GetValue(AppName) is string val && !string.IsNullOrWhiteSpace(val);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void SetEnabled(bool enabled)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, true);
+            if (key == null) return;
+
+            key.DeleteValue(LegacyAppName, false);
+            if (enabled)
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(exePath))
+                {
+                    key.SetValue(AppName, $"\"{exePath}\"");
+                }
+            }
+            else
+            {
+                key.DeleteValue(AppName, false);
+            }
+        }
+        catch
+        {
+            // Ignore registry permission errors
+        }
+    }
+}

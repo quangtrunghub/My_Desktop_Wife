@@ -1,0 +1,18 @@
+# Compiled executable (run build.bat to regenerate)
+/MyDesktopWife.exe
+
+# Runtime user data, WebView2 browser cache & logs
+Data/
+
+# .NET build artifacts
+src/bin/
+src/obj/
+*.pdb
+*.user
+.vs/
+
+# OS & temporary files
+Thumbs.db
+desktop.ini
+*.log
+*.tmp

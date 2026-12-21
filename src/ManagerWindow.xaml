@@ -1,0 +1,452 @@
+<Window x:Class="MyDesktopWife.ManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MyDesktopWife — Lịch trình &amp; Cài đặt"
+        Width="680"
+        Height="610"
+        MinWidth="600"
+        MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Background="#11131D"
+        Foreground="#F4F6FB"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="#1A1E2E"/>
+            <Setter Property="BorderBrush" Value="#2D344E"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="16"/>
+        </Style>
+
+        <Style x:Key="PrimaryButton" TargetType="Button">
+            <Setter Property="Background" Value="#D98FB6"/>
+            <Setter Property="Foreground" Value="#11131D"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#EAA6C9"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#C479A0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SubtleButton" TargetType="Button">
+            <Setter Property="Background" Value="#252B42"/>
+            <Setter Property="Foreground" Value="#E8ECF7"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="BorderBrush" Value="#374061"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#313957"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource SubtleButton}">
+            <Setter Property="Background" Value="#3A202D"/>
+            <Setter Property="BorderBrush" Value="#6B3249"/>
+            <Setter Property="Foreground" Value="#F9B4C6"/>
+        </Style>
+
+        <Style x:Key="DarkTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#121522"/>
+            <Setter Property="Foreground" Value="#F4F6FB"/>
+            <Setter Property="CaretBrush" Value="#E6A8C8"/>
+            <Setter Property="BorderBrush" Value="#353D5C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E8ECF7"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#141824"/>
+            <Setter Property="Background" Value="#ECEFF8"/>
+            <Setter Property="BorderBrush" Value="#3E476A"/>
+            <Setter Property="Padding" Value="8,4"/>
+        </Style>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#141824"/>
+            <Setter Property="Background" Value="#F7F8FC"/>
+            <Setter Property="Padding" Value="8,6"/>
+        </Style>
+
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="#9AA3BD"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="tabBg"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2.5"
+                                Padding="16,10"
+                                Margin="0,0,6,0">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="tabBg" Property="BorderBrush" Value="#E6A8C8"/>
+                                <Setter Property="Foreground" Value="#F4F6FB"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#F4F6FB"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header Banner with Marian Portrait & Quick JP/EN Switch -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14" Margin="0,0,0,14">
+            <DockPanel>
+                <Border Width="58" Height="58" CornerRadius="29" ClipToBounds="True" BorderBrush="#E6A8C8" BorderThickness="2" Margin="0,0,14,0">
+                    <Image x:Name="HeaderPortrait" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+
+                <!-- Quick JP / EN Toggle -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="HeaderBtnJp" Content="🇯🇵 JP" Click="VoiceJp_Click" Style="{StaticResource SubtleButton}" Margin="0,0,6,0"/>
+                    <Button x:Name="HeaderBtnEn" Content="🇺🇸 EN" Click="VoiceEn_Click" Style="{StaticResource SubtleButton}"/>
+                </StackPanel>
+
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="MyDesktopWife" FontSize="19" FontWeight="Bold" Foreground="#F4F6FB"/>
+                    <TextBlock x:Name="HeaderSubtitle"
+                               Text="Nhắc lịch trình &amp; uống nước nhẹ nhàng cho Chỉ huy ♥"
+                               FontSize="12.5" Foreground="#9AA3BD" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Tabs -->
+        <TabControl Grid.Row="1">
+
+            <!-- TAB 1: LỊCH TRÌNH -->
+            <TabItem Header="📅 Lịch trình">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Add Schedule Card -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Thêm lịch nhắc mới" FontWeight="SemiBold" FontSize="14" Foreground="#F0C987" Margin="0,0,0,10"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Time pickers -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ComboBox x:Name="HourCombo" Width="62" Height="34" FontSize="13.5" VerticalContentAlignment="Center"/>
+                                    <TextBlock Text=":" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0"/>
+                                    <ComboBox x:Name="MinuteCombo" Width="62" Height="34" FontSize="13.5" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+
+                                <!-- Title -->
+                                <TextBox x:Name="ScheduleTitleBox"
+                                         Grid.Column="2"
+                                         Style="{StaticResource DarkTextBox}"
+                                         KeyDown="ScheduleTitleBox_KeyDown"
+                                         ToolTip="Nội dung lịch cần Marian nhắc (VD: Họp team, Nghỉ trưa, Tập thể dục)"/>
+
+                                <Button Grid.Column="4"
+                                        Content="+ Thêm lịch"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Click="AddSchedule_Click"/>
+                            </Grid>
+
+                            <DockPanel Margin="0,10,0,0">
+                                <CheckBox x:Name="RepeatDailyCheck" Content="Lặp lại hằng ngày" IsChecked="True"/>
+                                <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                           Text="Ví dụ: 15:30 — Họp team / Học tiếng Anh / Nghỉ trưa"
+                                           Foreground="#7E88A6" FontSize="11.5" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Schedule List -->
+                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="12">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top"
+                                       x:Name="ScheduleCountText"
+                                       Text="Danh sách lịch trình"
+                                       FontWeight="SemiBold"
+                                       FontSize="13.5"
+                                       Foreground="#C9D2EE"
+                                       Margin="4,0,0,10"/>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="ScheduleListControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#131624"
+                                                    BorderBrush="#293048"
+                                                    BorderThickness="1"
+                                                    CornerRadius="9"
+                                                    Padding="12,9"
+                                                    Margin="0,0,0,8">
+                                                <DockPanel>
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="🔊 Thử"
+                                                                Style="{StaticResource SubtleButton}"
+                                                                Padding="9,4"
+                                                                Margin="0,0,6,0"
+                                                                Tag="{Binding}"
+                                                                Click="TestScheduleItem_Click"/>
+                                                        <Button Content="Xóa"
+                                                                Style="{StaticResource DangerButton}"
+                                                                Padding="9,4"
+                                                                Tag="{Binding}"
+                                                                Click="DeleteScheduleItem_Click"/>
+                                                    </StackPanel>
+
+                                                    <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                                              Checked="ScheduleEnabledChanged"
+                                                              Unchecked="ScheduleEnabledChanged"
+                                                              VerticalAlignment="Center"
+                                                              Margin="0,0,10,0"/>
+
+                                                    <Border Background="#252C46" CornerRadius="6" Padding="8,3" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                        <TextBlock Text="{Binding Time}" Foreground="#F0C987" FontWeight="Bold" FontSize="13.5"/>
+                                                    </Border>
+
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" Foreground="#F4F6FB" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding RepeatLabel}" Foreground="#8A94B2" FontSize="11"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 2: UỐNG NƯỚC & GIỌNG NÓI -->
+            <TabItem Header="💧 Uống nước &amp; 🎙️ Giọng nói">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                    <StackPanel>
+                        <!-- Water Reminder Card (Independent) -->
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="💧 Nhắc uống nước (riêng biệt)" FontWeight="SemiBold" FontSize="14.5" Foreground="#8AB4F8"/>
+                                    <CheckBox x:Name="WaterEnabledCheck"
+                                              DockPanel.Dock="Right"
+                                              HorizontalAlignment="Right"
+                                              Content="Đang bật"
+                                              Checked="WaterSetting_Changed"
+                                              Unchecked="WaterSetting_Changed"/>
+                                </DockPanel>
+
+                                <TextBlock Text="Marian sẽ tự nhắc bạn uống nước theo chu kỳ và tự ẩn bong bóng thoại sau vài giây — không cần bấm xác nhận đã uống."
+                                           Foreground="#9AA3BD" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    <TextBlock Text="Chu kỳ nhắc:" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13"/>
+                                    <Button Content="20 phút" Style="{StaticResource SubtleButton}" Tag="20" Click="WaterPreset_Click" Margin="0,0,6,0"/>
+                                    <Button Content="30 phút" Style="{StaticResource SubtleButton}" Tag="30" Click="WaterPreset_Click" Margin="0,0,6,0"/>
+                                    <Button Content="45 phút" Style="{StaticResource SubtleButton}" Tag="45" Click="WaterPreset_Click" Margin="0,0,6,0"/>
+                                    <Button Content="60 phút" Style="{StaticResource SubtleButton}" Tag="60" Click="WaterPreset_Click" Margin="0,0,12,0"/>
+                                    <TextBox x:Name="WaterMinutesBox" Width="56" Style="{StaticResource DarkTextBox}" TextAlignment="Center" LostFocus="WaterMinutesBox_LostFocus"/>
+                                    <TextBlock Text="phút" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#9AA3BD"/>
+                                </StackPanel>
+
+                                <DockPanel>
+                                    <TextBlock x:Name="WaterCountdownText"
+                                               Text="Lần nhắc tiếp theo: ..."
+                                               Foreground="#8AB4F8"
+                                               FontSize="12.5"
+                                               VerticalAlignment="Center"/>
+                                    <Button DockPanel.Dock="Right"
+                                            HorizontalAlignment="Right"
+                                            Content="💧 Thử nhắc uống nước ngay"
+                                            Style="{StaticResource SubtleButton}"
+                                            Click="TestWaterNow_Click"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Voice Switcher Card -->
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="🎙️ Giọng nói Marian (JP / EN)" FontWeight="SemiBold" FontSize="14.5" Foreground="#E6A8C8" Margin="0,0,0,12"/>
+
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Button x:Name="VoiceCardJpBtn" Grid.Column="0" Height="44" Content="🇯🇵 Tiếng Nhật (JP)" Click="VoiceJp_Click" Style="{StaticResource SubtleButton}"/>
+                                    <Button x:Name="VoiceCardEnBtn" Grid.Column="2" Height="44" Content="🇺🇸 Tiếng Anh (EN)" Click="VoiceEn_Click" Style="{StaticResource SubtleButton}"/>
+                                </Grid>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Âm lượng:" VerticalAlignment="Center" Width="74" FontSize="13"/>
+                                    <Button DockPanel.Dock="Right" Content="🔊 +" Style="{StaticResource SubtleButton}" Padding="10,4" Margin="8,0,0,0" Click="VolumeUpBtn_Click" ToolTip="Tăng 10%"/>
+                                    <TextBlock x:Name="VolumePercentText" DockPanel.Dock="Right" Text="75%" Width="42" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Button DockPanel.Dock="Left" Content="🔉 -" Style="{StaticResource SubtleButton}" Padding="10,4" Margin="0,0,8,0" Click="VolumeDownBtn_Click" ToolTip="Giảm 10%"/>
+                                    <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel>
+                                    <CheckBox x:Name="MuteCheck" Content="Tắt tiếng" Checked="MuteCheck_Changed" Unchecked="MuteCheck_Changed"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="🔊 Nghe thử" Style="{StaticResource SubtleButton}" Click="TestVoice_Click" Margin="0,0,8,0"/>
+                                        <Button Content="📂 Mở thư mục Voices" Style="{StaticResource SubtleButton}" Click="OpenVoicesFolder_Click"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <TextBlock Text="Mẹo: Bạn có thể thả thêm hoặc thay thế file .wav / .mp3 / .ogg bất kỳ vào thư mục Voices/JP hoặc Voices/EN — app sẽ tự nhận ngay."
+                                           Foreground="#7E88A6" FontSize="11.5" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 3: HIỂN THỊ & HỆ THỐNG -->
+            <TabItem Header="👗 Hiển thị &amp; Hệ thống">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                    <StackPanel>
+                        <!-- Skin Card -->
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="👗 Trang phục Marian" FontWeight="SemiBold" FontSize="14.5" Foreground="#E6A8C8" Margin="0,0,0,10"/>
+                                <ComboBox x:Name="SkinCombo" Height="36" FontSize="13.5" VerticalContentAlignment="Center" SelectionChanged="SkinCombo_SelectionChanged"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Bubble (Text Box) Controls Card -->
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="💬 Điều chỉnh ô thoại (Text Box)" FontWeight="SemiBold" FontSize="14.5" Foreground="#8AB4F8"/>
+                                    <Button DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                            Content="↺ Mặc định"
+                                            Style="{StaticResource SubtleButton}"
+                                            Padding="9,3"
+                                            Click="ResetBubble_Click"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Cỡ ô thoại:" VerticalAlignment="Center" Width="96" FontSize="13"/>
+                                    <TextBlock x:Name="BubbleScaleText" DockPanel.Dock="Right" Text="100%" Width="50" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Slider x:Name="BubbleScaleSlider" Minimum="60" Maximum="160" TickFrequency="5" ValueChanged="BubbleSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Sát đầu (X):" VerticalAlignment="Center" Width="96" FontSize="13"/>
+                                    <TextBlock x:Name="BubbleOffsetXText" DockPanel.Dock="Right" Text="78 px" Width="50" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Slider x:Name="BubbleOffsetXSlider" Minimum="-60" Maximum="220" TickFrequency="5" ValueChanged="BubbleSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel>
+                                    <TextBlock Text="Cao / Thấp (Y):" VerticalAlignment="Center" Width="96" FontSize="13"/>
+                                    <TextBlock x:Name="BubbleOffsetYText" DockPanel.Dock="Right" Text="8 px" Width="50" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Slider x:Name="BubbleOffsetYSlider" Minimum="-20" Maximum="180" TickFrequency="5" ValueChanged="BubbleSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Size & Behavior Card -->
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="⚙️ Kích thước &amp; Hành vi" FontWeight="SemiBold" FontSize="14.5" Foreground="#C9D2EE" Margin="0,0,0,12"/>
+
+                                <DockPanel Margin="0,0,0,14">
+                                    <TextBlock Text="Kích thước:" VerticalAlignment="Center" Width="82" FontSize="13"/>
+                                    <TextBlock x:Name="ScalePercentText" DockPanel.Dock="Right" Text="72%" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Slider x:Name="ScaleSlider" Minimum="35" Maximum="160" TickFrequency="5" ValueChanged="ScaleSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <CheckBox x:Name="FlipCheck" Content="Lật ngang Marian (quay trái / phải)" Margin="0,0,0,8" Checked="DisplayToggle_Changed" Unchecked="DisplayToggle_Changed"/>
+                                <CheckBox x:Name="LockCheck" Content="Khóa vị trí (tránh kéo nhầm khi làm việc)" Margin="0,0,0,8" Checked="DisplayToggle_Changed" Unchecked="DisplayToggle_Changed"/>
+                                <CheckBox x:Name="AutoHideFsCheck" Content="Tự ẩn khi mở ứng dụng toàn màn hình (chơi game, xem phim)" Margin="0,0,0,8" Checked="DisplayToggle_Changed" Unchecked="DisplayToggle_Changed"/>
+                                <CheckBox x:Name="StartWithWindowsCheck" Content="Tự khởi động cùng Windows" Margin="0,0,0,14" Checked="StartupCheck_Changed" Unchecked="StartupCheck_Changed"/>
+
+                                <Button Content="📍 Đặt lại Marian về góc dưới phải (sát Taskbar)"
+                                        Style="{StaticResource SubtleButton}"
+                                        HorizontalAlignment="Left"
+                                        Click="ResetPosition_Click"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+        </TabControl>
+    </Grid>
+</Window>
