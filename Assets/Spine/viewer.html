@@ -175,11 +175,14 @@
   });
 
   // All 4 skins now run authentic Spine 4.1 animations!
+  // bellyU / bellyV = anatomical belly/waist center inside each skeleton's world bounds (U: left->right, V: bottom->top)
   const SPINE_SKINS = {
     last_affection_cover: {
       kind: 'combat',
       aspectW: 1.18,
       aspectH: 1.04,
+      bellyU: 0.49,
+      bellyV: 0.44,
       cover: {
         skel: 'https://app.local/Spine/c019_01/cover/c019_01_cover_00.skel',
         atlas: 'https://app.local/Spine/c019_01/cover/c019_01_cover_00.atlas'
@@ -193,6 +196,8 @@
       kind: 'combat',
       aspectW: 1.18,
       aspectH: 1.04,
+      bellyU: 0.45,
+      bellyV: 0.48,
       cover: {
         skel: 'https://app.local/Spine/c019/cover/c019_cover_00.skel',
         atlas: 'https://app.local/Spine/c019/cover/c019_cover_00.atlas'
@@ -206,6 +211,8 @@
       kind: 'standing',
       aspectW: 0.96,
       aspectH: 1.15,
+      bellyU: 0.48,
+      bellyV: 0.56,
       standing: {
         skel: 'https://app.local/Spine/c019_01/standing/c019_01_00.skel',
         atlas: 'https://app.local/Spine/c019_01/standing/c019_01_00.atlas'
@@ -215,9 +222,26 @@
       kind: 'standing',
       aspectW: 1.24,
       aspectH: 1.15,
+      bellyU: 0.48,
+      bellyV: 0.57,
       standing: {
         skel: 'https://app.local/Spine/c019/standing/c019_00.skel',
         atlas: 'https://app.local/Spine/c019/standing/c019_00.atlas'
+      }
+    },
+    guilty_bunny_fb: {
+      kind: 'standing',
+      togglePose: true,
+      toggleSplitTime: 6.0,
+      aspectW: 0.84,
+      aspectH: 1.18,
+      bellyU: 0.54,
+      bellyV: 0.51,
+      bellyAltU: 0.55,
+      bellyAltV: 0.51,
+      standing: {
+        skel: 'https://app.local/Spine/c404/standing/c404_00.skel',
+        atlas: 'https://app.local/Spine/c404/standing/c404_00.atlas'
       }
     }
   };
@@ -252,6 +276,7 @@
 
   // Standing Lobby action timer (60 FPS while playing 'action', 20 FPS during 'idle')
   let standingActionRemaining = 0;
+  let standingPoseAlt = false;
 
   // Smooth aim_x / aim_y tracking (0..1)
   let targetAimX = 0.5;
@@ -347,6 +372,7 @@
     wantShooting = false;
     reloadCooldown = 0;
     standingActionRemaining = 0;
+    standingPoseAlt = false;
 
     // Free old skin's GPU textures immediately so VRAM stays minimal!
     if (assetManager) {
@@ -428,19 +454,7 @@
   }
 
   function reportBubbleRect() {
-    if (!state.bubbleVisible) {
-      post({ type: 'bubbleRect', visible: false, x: 0, y: 0, w: 0, h: 0 });
-      return;
-    }
-    const r = bubbleWrap.getBoundingClientRect();
-    post({
-      type: 'bubbleRect',
-      visible: true,
-      x: Math.floor(r.left) - 4,
-      y: Math.floor(r.top) - 4,
-      w: Math.ceil(r.width) + 8,
-      h: Math.ceil(r.height) + 8
-    });
+    // MainWindow is permanently click-through; no Win32 region clipping needed.
   }
 
   function computeProjectionFor(ref, active, cw, ch) {
@@ -465,116 +479,75 @@
     return { left: centerX - viewW * 0.5, bottom: bottomY, w: viewW, h: viewH };
   }
 
-  function computeSilhouetteUnion() {
-    const r = charBox.getBoundingClientRect();
-    if (r.width <= 1 || r.height <= 1 || !gl) return;
+  function reportBellyAnchor() {
+    const r = canvas.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) return;
 
+    const def = SPINE_SKINS[state.skin] || SPINE_SKINS.last_affection_cover;
     const ref = state.kind === 'standing' ? models.standing : models.cover;
     if (!ref) return;
 
-    try {
-      const cw = canvas.width;
-      const ch = canvas.height;
-      const gw = 64;
-      const gh = 64;
-      const union = new Uint8Array(gw * gh);
-      const pixels = new Uint8Array(cw * ch * 4);
+    const proj = computeProjectionFor(ref, ref, Math.max(1, canvas.width), Math.max(1, canvas.height));
+    const useAlt = !!(def.togglePose && standingPoseAlt);
+    const u = useAlt ? (def.bellyAltU ?? def.bellyU ?? 0.5) : (def.bellyU ?? 0.5);
+    const v = useAlt ? (def.bellyAltV ?? def.bellyV ?? 0.48) : (def.bellyV ?? 0.48);
+    const worldX = ref.offset.x + ref.size.x * u;
+    const worldY = ref.offset.y + ref.size.y * v;
 
-      const track0 = ref.state.getCurrent(0);
-      const savedTime = track0 ? track0.trackTime : 0;
-      const idleName = state.kind === 'standing' ? 'idle' : 'cover_idle';
-      const idleAnim = ref.data.findAnimation(idleName) || ref.data.animations[0];
-      const dur = idleAnim ? idleAnim.duration : 2.0;
+    let normX = (worldX - proj.left) / proj.w;
+    const normY = 1.0 - ((worldY - proj.bottom) / proj.h);
+    if (state.flip) normX = 1.0 - normX;
 
-      const proj = computeProjectionFor(ref, ref, cw, ch);
-      mvp.ortho2d(proj.left, proj.bottom, proj.w, proj.h);
-
-      const sampleCount = 6;
-      for (let s = 0; s < sampleCount; s++) {
-        if (idleAnim) {
-          ref.skeleton.setToSetupPose();
-          idleAnim.apply(ref.skeleton, 0, (dur * s) / sampleCount, true, null, 1, spine.MixBlend.first, spine.MixDirection.in);
-          ref.skeleton.updateWorldTransform();
-        }
-
-        gl.viewport(0, 0, cw, ch);
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        shader.bind();
-        shader.setUniformi(spine.Shader.SAMPLER, 0);
-        shader.setUniform4x4f(spine.Shader.MVP_MATRIX, mvp.values);
-        batcher.begin(shader);
-        skeletonRenderer.vertexEffect = null;
-        skeletonRenderer.draw(batcher, ref.skeleton);
-        batcher.end();
-        shader.unbind();
-
-        gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-
-        for (let py = 0; py < ch; py += 2) {
-          const gy = Math.min(gh - 1, Math.floor(((ch - 1 - py) * gh) / ch));
-          const rowOff = py * cw * 4;
-          for (let px = 0; px < cw; px += 2) {
-            if (pixels[rowOff + px * 4 + 3] > 3) {
-              const pxMapped = state.flip ? (cw - 1 - px) : px;
-              const gx = Math.min(gw - 1, Math.floor((pxMapped * gw) / cw));
-              union[gy * gw + gx] = 1;
-            }
-          }
-        }
-      }
-
-      if (track0) {
-        track0.trackTime = savedTime;
-        ref.state.apply(ref.skeleton);
-        ref.skeleton.updateWorldTransform();
-      }
-
-      const dilated = new Uint8Array(gw * gh);
-      const rad = 2;
-      for (let gy = 0; gy < gh; gy++) {
-        for (let gx = 0; gx < gw; gx++) {
-          if (!union[gy * gw + gx]) continue;
-          const yMin = Math.max(0, gy - rad), yMax = Math.min(gh - 1, gy + rad);
-          const xMin = Math.max(0, gx - rad), xMax = Math.min(gw - 1, gx + rad);
-          for (let ny = yMin; ny <= yMax; ny++) {
-            for (let nx = xMin; nx <= xMax; nx++) {
-              dilated[ny * gw + nx] = 1;
-            }
-          }
-        }
-      }
-
-      let bits = '';
-      for (let i = 0; i < dilated.length; i++) bits += dilated[i] ? '1' : '0';
-
-      post({
-        type: 'hitmap',
-        mode: 'grid',
-        gw, gh,
-        x: Math.floor(r.left),
-        y: Math.floor(r.top),
-        w: Math.ceil(r.width),
-        h: Math.ceil(r.height),
-        data: bits
-      });
-    } catch (_) {
-      post({
-        type: 'hitmap',
-        mode: 'box',
-        x: Math.floor(r.left),
-        y: Math.floor(r.top),
-        w: Math.ceil(r.width),
-        h: Math.ceil(r.height)
-      });
-    }
+    post({
+      type: 'bellyAnchor',
+      x: r.left + normX * r.width,
+      y: r.top + normY * r.height,
+      charW: r.width,
+      charH: r.height
+    });
   }
 
-  // --- Standing Lobby Touch Animation (authentic NIKKE 'action'!) ---
+  // --- Standing Lobby Touch Animation (supports both one-shot 'action' and togglePose 'idle' <-> 'idle_alt') ---
   function triggerStandingLobbyAction() {
     if (state.kind !== 'standing' || !models.standing) return;
+    const def = SPINE_SKINS[state.skin] || SPINE_SKINS.last_affection_cover;
     const actionAnim = models.standing.data.findAnimation('action');
     const idleAnim = models.standing.data.findAnimation('idle');
+    const idleAltAnim = models.standing.data.findAnimation('idle_alt');
+
+    if (def.togglePose && actionAnim && idleAltAnim) {
+      // Ignore rapid re-clicks while the pose transition is still mid-flight
+      if (standingActionRemaining > 0.15) return;
+
+      const splitT = def.toggleSplitTime || 6.0;
+      if (!standingPoseAlt) {
+        // Pose 1 (idle) -> play action [0 .. splitT] -> hold Pose 2 (idle_alt)
+        const entry = models.standing.state.setAnimation(0, actionAnim.name, false);
+        entry.animationStart = 0;
+        entry.animationEnd = splitT;
+        entry.mixDuration = 0.14;
+        const next = models.standing.state.addAnimation(0, idleAltAnim.name, true, 0);
+        next.mixDuration = 0.18;
+        standingPoseAlt = true;
+        standingActionRemaining = splitT + 0.25;
+      } else {
+        // Pose 2 (idle_alt) -> play action [splitT .. end] -> hold Pose 1 (idle)
+        const entry = models.standing.state.setAnimation(0, actionAnim.name, false);
+        entry.animationStart = splitT;
+        entry.animationEnd = actionAnim.duration;
+        entry.mixDuration = 0.14;
+        if (idleAnim) {
+          const next = models.standing.state.addAnimation(0, idleAnim.name, true, 0);
+          next.mixDuration = 0.18;
+        }
+        standingPoseAlt = false;
+        standingActionRemaining = Math.max(0.5, actionAnim.duration - splitT) + 0.25;
+      }
+      reportBellyAnchor();
+      post({ type: 'actionStart' });
+      return;
+    }
+
     if (actionAnim) {
       models.standing.state.setAnimation(0, actionAnim.name, false);
       if (idleAnim) {
@@ -784,7 +757,7 @@
 
     if (hitmapDirty && !isAimPhase()) {
       hitmapDirty = false;
-      computeSilhouetteUnion();
+      reportBellyAnchor();
     }
 
     active.state.update(dt);
@@ -951,11 +924,19 @@
 
   function triggerHop() {
     if (state.kind === 'standing') {
+      const def = SPINE_SKINS[state.skin] || SPINE_SKINS.last_affection_cover;
+      if (def.togglePose) {
+        // Keep the user's held pose intact on reminders; do a gentle hop instead
+        charBox.classList.remove('hop');
+        void charBox.offsetWidth;
+        charBox.classList.add('hop');
+        return;
+      }
       // Standing Lobby skin plays gentle reaction on reminders too if idle
       if (standingActionRemaining <= 0) triggerStandingLobbyAction();
       return;
     }
-    // Sitting skin plays the smooth in-game charge animation (cover -> to_aim -> aim_idle -> to_cover -> cover_idle)!
+    // Sitting skin plays the smooth in-game hand-clasping reload animation
     triggerCoverCharge();
   }
 
@@ -1007,6 +988,21 @@
     },
     hop() {
       triggerHop();
+    },
+    triggerClick() {
+      if (state.kind === 'standing') {
+        triggerStandingLobbyAction();
+      } else {
+        triggerCoverCharge();
+      }
+    },
+    startShooting() {
+      isShootingHold = true;
+      beginShootingSequence();
+    },
+    stopShooting() {
+      isShootingHold = false;
+      endShootingSequence();
     }
   };
 

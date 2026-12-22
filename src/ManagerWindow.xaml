@@ -384,7 +384,7 @@
                         <!-- Skin Card -->
                         <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="👗 Trang phục Marian" FontWeight="SemiBold" FontSize="14.5" Foreground="#E6A8C8" Margin="0,0,0,10"/>
+                                <TextBlock Text="👗 Nhân vật &amp; Trang phục" FontWeight="SemiBold" FontSize="14.5" Foreground="#E6A8C8" Margin="0,0,0,10"/>
                                 <ComboBox x:Name="SkinCombo" Height="36" FontSize="13.5" VerticalContentAlignment="Center" SelectionChanged="SkinCombo_SelectionChanged"/>
                             </StackPanel>
                         </Border>
@@ -417,6 +417,47 @@
                                     <TextBlock Text="Cao / Thấp (Y):" VerticalAlignment="Center" Width="96" FontSize="13"/>
                                     <TextBlock x:Name="BubbleOffsetYText" DockPanel.Dock="Right" Text="8 px" Width="50" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
                                     <Slider x:Name="BubbleOffsetYSlider" Minimum="-20" Maximum="180" TickFrequency="5" ValueChanged="BubbleSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Hitbox Controls Card -->
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="🎯 Hitbox tương tác (tâm vùng bụng)" FontWeight="SemiBold" FontSize="14.5" Foreground="#E6A8C8"/>
+                                    <Button DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                            Content="↺ Mặc định"
+                                            Style="{StaticResource SubtleButton}"
+                                            Padding="9,3"
+                                            Click="ResetHitbox_Click"/>
+                                </DockPanel>
+
+                                <TextBlock Text="Chỉ bấm trong vùng hitbox bầu dục này mới kích hoạt Marian; toàn bộ vùng xung quanh (kể cả váy, tay, hoạt ảnh) đều bấm xuyên xuống app đằng sau bình thường."
+                                           Foreground="#8A94B2" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                                <CheckBox x:Name="ShowHitboxOutlineCheck"
+                                          Content="Hiện khung viền mờ của hitbox (để căn chỉnh)"
+                                          Margin="0,0,0,10"
+                                          Checked="ShowHitboxOutline_Changed"
+                                          Unchecked="ShowHitboxOutline_Changed"/>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Cỡ Hitbox:" VerticalAlignment="Center" Width="96" FontSize="13"/>
+                                    <TextBlock x:Name="HitboxScaleText" DockPanel.Dock="Right" Text="35%" Width="50" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Slider x:Name="HitboxScaleSlider" Minimum="20" Maximum="85" TickFrequency="5" ValueChanged="HitboxSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Dịch ngang (X):" VerticalAlignment="Center" Width="96" FontSize="13"/>
+                                    <TextBlock x:Name="HitboxOffsetXText" DockPanel.Dock="Right" Text="0 px" Width="50" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Slider x:Name="HitboxOffsetXSlider" Minimum="-80" Maximum="80" TickFrequency="5" ValueChanged="HitboxSlider_ValueChanged" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel>
+                                    <TextBlock Text="Dịch dọc (Y):" VerticalAlignment="Center" Width="96" FontSize="13"/>
+                                    <TextBlock x:Name="HitboxOffsetYText" DockPanel.Dock="Right" Text="0 px" Width="50" TextAlignment="Right" VerticalAlignment="Center" Foreground="#C9D2EE"/>
+                                    <Slider x:Name="HitboxOffsetYSlider" Minimum="-80" Maximum="80" TickFrequency="5" ValueChanged="HitboxSlider_ValueChanged" VerticalAlignment="Center"/>
                                 </DockPanel>
                             </StackPanel>
                         </Border>

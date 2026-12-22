@@ -44,6 +44,22 @@ public sealed class VoiceService : IDisposable
         ["EN/last_affection_chat/05_feel_like_hug.wav"]        = "Mặc bộ đồ này khiến em có cảm giác như đang được Chỉ huy ôm vậy ♥",
         ["EN/last_affection_chat/06_so_cute_commander.wav"]    = "Chỉ huy dễ thương quá đi mất~ ♥",
 
+        // EN - Guilty: Mighty Bunny (real voice-actress Brittany Lauda WAVs)
+        ["EN/guilty_bunny_chat/01_outfit_nice.wav"]            = "Bộ đồ này cũng không quá... gò bó. Thật ra mặc khá thích đấy~",
+        ["EN/guilty_bunny_chat/02_stay_still_counselor.wav"]   = "Em sẽ đứng yên... Cố vấn muốn làm gì cũng được hết nhé~ ♥",
+        ["EN/guilty_bunny_chat/03_made_me_wear_this.wav"]      = "Chính anh bắt em mặc bộ này mà lại nỡ lơ em sao? Lại đây nắm tay em nào ♥",
+        ["EN/guilty_bunny_chat/04_loosen_restraints.wav"]      = "Cố vấn ơi, em thấy hơi chật... Anh nới lỏng giúp em được không? Hay tháo hẳn ra luôn cũng được...",
+        ["EN/guilty_bunny_chat/05_handle_me.wav"]              = "Anh thật sự nghĩ... mình có thể kiềm chế được em sao~?",
+        ["EN/guilty_bunny_chat/06_hug_you_tight.wav"]          = "Em ôm chặt lấy anh một cái được không? ♥",
+
+        // JP - Guilty: Mighty Bunny (official Mighty Bunny voicelines)
+        ["JP/guilty_bunny_chat/01_bunny_position.mp3"]         = "Cố vấn thích kiểu tư thế này lắm đúng không... hihi ♥",
+        ["JP/guilty_bunny_chat/02_handle_outfit.mp3"]          = "Anh nghĩ mình đủ sức kiềm chế em ngay cả khi mặc bộ đồ này sao...?",
+        ["JP/guilty_bunny_chat/03_too_handsy.mp3"]             = "Đừng tưởng em đang bị trói mà anh muốn chạm vào đâu cũng được nhé...?",
+        ["JP/guilty_bunny_chat/04_bunny_luck.mp3"]             = "Nghe nói thỏ con mang lại may mắn đấy... Em sẽ chia sẻ may mắn cho Cố vấn nhé ♥",
+        ["JP/guilty_bunny_chat/05_hold_hand_wait.mp3"]         = "Nếu em ngoan ngoãn đứng yên thì anh sẽ nắm tay em đúng không...? Vậy em sẽ ngoan chờ anh~",
+        ["JP/guilty_bunny_chat/06_do_anything.mp3"]            = "Vì Cố vấn, em sẵn sàng làm bất cứ điều gì... cứ gọi em bất cứ lúc nào nhé ♥",
+
         // JP - Chat (fallback)
         ["JP/chat/01_love_you.mp3"]          = "Chỉ huy, em thích anh nhiều lắm... thật sự rất nhiều ♥",
         ["JP/chat/02_smile.mp3"]             = "Em thích nụ cười của Chỉ huy lắm. Hãy luôn cười nhé ♥",
@@ -93,6 +109,10 @@ public sealed class VoiceService : IDisposable
 
     public static string GetChatCategoryForSkin(string? skinId)
     {
+        if (string.Equals(skinId, "guilty_bunny_fb", StringComparison.OrdinalIgnoreCase))
+        {
+            return "guilty_bunny_chat";
+        }
         if (string.Equals(skinId, "queen_cover", StringComparison.OrdinalIgnoreCase)
             || string.Equals(skinId, "queen_fb", StringComparison.OrdinalIgnoreCase))
         {

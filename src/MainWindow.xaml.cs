@@ -35,59 +35,14 @@ public partial class MainWindow : Window
         "Chào Chỉ huy! Em đã sẵn sàng nhắc uống nước và lịch trình cho anh rồi~"
     };
 
-    // Win32 interop for borderless DWM glass transparency + per-pixel click-through
-    private const int GWL_STYLE = -16;
-    private const int GWL_EXSTYLE = -20;
-    private const int WS_CAPTION = 0x00C00000;
-    private const int WS_THICKFRAME = 0x00040000;
-    private const int WS_BORDER = 0x00800000;
-    private const int WS_EX_TOOLWINDOW = 0x00000080;
-    private const int DWMWA_NCRENDERING_POLICY = 2;
-    private const int DWMNCRP_DISABLED = 1;
-    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-    private const int DWMWCP_DONOTROUND = 1;
-    private const int DWMWA_BORDER_COLOR = 34;
-    private const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
-    private const int RGN_OR = 2;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MARGINS { public int Left, Right, Top, Bottom; }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X, Y; }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS margins);
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref uint attrValue, int attrSize);
-
-    [DllImport("user32.dll")]
-    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
-
-    [DllImport("gdi32.dll")]
-    private static extern IntPtr CreateRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
-
-    [DllImport("gdi32.dll")]
-    private static extern int CombineRgn(IntPtr hrgnDest, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int fnCombineMode);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(IntPtr hObject);
 
     [DllImport("kernel32.dll")]
     private static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);
@@ -102,29 +57,39 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _fullscreenTimer;
     private readonly DispatcherTimer _aimTrackTimer;
     private BulletOverlayWindow? _bulletOverlay;
+    private MarianRenderForm? _renderForm;
+    private HitboxWindow? _hitboxWindow;
 
     private ManagerWindow? _managerWindow;
     private bool _userHidden;
     private bool _hiddenByFullscreen;
     private bool _viewerReady;
-    private bool _isUnclippedForAction;
     private bool _isFiringActive;
-    private IntPtr _hwnd;
+    private bool _showHitboxOutline;
     private DateTime _lastShootVoiceUtc = DateTime.MinValue;
     private Point _muzzleLocalDip = new(320, 120);
     private Rect _cachedMonitorBounds = Rect.Empty;
     private double _lastSentAimX = -1;
     private double _lastSentAimY = -1;
 
-    // Hitmap data sent from WebView2 (in CSS/WPF DIPs relative to window)
-    private string _hitMode = "box";
-    private Rect _charHitRect = new(136, 0, 320, 300);
-    private int _hitGridW;
-    private int _hitGridH;
-    private string _hitGridData = "";
+    // Logical bounds of the Marian display window in WPF DIPs
+    private double _winLeft;
+    private double _winTop;
+    private double _winWidth = 480;
+    private double _winHeight = 310;
 
-    private bool _bubbleVisible;
-    private Rect _bubbleHitRect = Rect.Empty;
+    // Belly anchor reported from WebView2 (in CSS/WPF DIPs relative to MarianRenderForm)
+    private double _bellyLocalX = 290;
+    private double _bellyLocalY = 175;
+    private double _bellyCharW = 300;
+    private double _bellyCharH = 285;
+    private bool _hasBellyAnchor;
+
+    private CoreWebView2? ActiveWebView => _renderForm?.WebView.CoreWebView2;
+
+    public bool ShowHitboxOutline => _showHitboxOutline;
+    public bool IsPositionLocked => _configService.Config.LockPosition;
+    public bool IsCurrentSkinCombat => !(_configService.Config.Skin?.EndsWith("_fb", StringComparison.OrdinalIgnoreCase) ?? false);
 
     public MainWindow(
         ConfigService configService,
@@ -146,51 +111,23 @@ public partial class MainWindow : Window
         _aimTrackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _aimTrackTimer.Tick += AimTrackTimer_Tick;
 
-        Closed += (_, _) =>
-        {
-            _aimTrackTimer.Stop();
-            _bulletOverlay?.Close();
-            _bulletOverlay = null;
-        };
+        Closed += (_, _) => DisposeWindows();
 
         BuildSkinMenuItems();
         HookEvents();
         TryLoadWindowIcon();
-
-        SourceInitialized += MainWindow_SourceInitialized;
-        Loaded += MainWindow_Loaded;
     }
 
-    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    public void DisposeWindows()
     {
-        _hwnd = new WindowInteropHelper(this).Handle;
-        var source = HwndSource.FromHwnd(_hwnd);
-        if (source?.CompositionTarget != null)
-        {
-            source.CompositionTarget.BackgroundColor = Colors.Transparent;
-        }
-
-        // Remove border/caption styles & hide from Alt+Tab
-        var style = GetWindowLong(_hwnd, GWL_STYLE);
-        style &= ~(WS_CAPTION | WS_THICKFRAME | WS_BORDER);
-        SetWindowLong(_hwnd, GWL_STYLE, style);
-
-        var exStyle = GetWindowLong(_hwnd, GWL_EXSTYLE);
-        exStyle |= WS_EX_TOOLWINDOW;
-        SetWindowLong(_hwnd, GWL_EXSTYLE, exStyle);
-
-        // Disable DWM non-client border/shadow/rounding on Windows 11 and extend full glass sheet
-        int ncrp = DWMNCRP_DISABLED;
-        DwmSetWindowAttribute(_hwnd, DWMWA_NCRENDERING_POLICY, ref ncrp, sizeof(int));
-
-        int corner = DWMWCP_DONOTROUND;
-        DwmSetWindowAttribute(_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
-
-        uint borderNone = DWMWA_COLOR_NONE;
-        DwmSetWindowAttribute(_hwnd, DWMWA_BORDER_COLOR, ref borderNone, sizeof(uint));
-
-        var margins = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-        DwmExtendFrameIntoClientArea(_hwnd, ref margins);
+        _fullscreenTimer.Stop();
+        _aimTrackTimer.Stop();
+        try { _bulletOverlay?.Close(); } catch { }
+        _bulletOverlay = null;
+        try { _hitboxWindow?.Close(); } catch { }
+        _hitboxWindow = null;
+        try { _renderForm?.Close(); _renderForm?.Dispose(); } catch { }
+        _renderForm = null;
     }
 
     private void TryLoadWindowIcon()
@@ -242,14 +179,14 @@ public partial class MainWindow : Window
         _trayService.ExitRequested += () => Dispatcher.Invoke(() => Application.Current.Shutdown());
     }
 
-    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    public async void StartApp()
     {
         UpdateWindowBoundsForScale(anchorBottomRight: false);
 
         if (_configService.Config.WindowLeft.HasValue && _configService.Config.WindowTop.HasValue)
         {
-            Left = _configService.Config.WindowLeft.Value;
-            Top = _configService.Config.WindowTop.Value;
+            _winLeft = _configService.Config.WindowLeft.Value;
+            _winTop = _configService.Config.WindowTop.Value;
             EnsureOnScreen();
         }
         else
@@ -259,6 +196,11 @@ public partial class MainWindow : Window
 
         _trayService.UpdateState(_configService.Config, !_userHidden);
 
+        _renderForm = new MarianRenderForm();
+        _renderForm.Show();
+        EnsureHitboxWindow();
+        SyncRenderAndHitboxBounds();
+
         try
         {
             var cacheDir = Path.Combine(AppContext.BaseDirectory, "Data", "WebView2Cache");
@@ -267,11 +209,11 @@ public partial class MainWindow : Window
             var envOptions = new CoreWebView2EnvironmentOptions(
                 "--disable-background-networking --disable-sync --disable-extensions --disable-component-update --disable-default-apps --disable-features=Translate,MediaRouter,OptimizationHints,CalculateNativeWinOcclusion --renderer-process-limit=1");
             var env = await CoreWebView2Environment.CreateAsync(null, cacheDir, envOptions);
-            await SpineWebView.EnsureCoreWebView2Async(env);
+            await _renderForm.WebView.EnsureCoreWebView2Async(env);
 
-            SpineWebView.DefaultBackgroundColor = System.Drawing.Color.Transparent;
+            _renderForm.WebView.DefaultBackgroundColor = System.Drawing.Color.Transparent;
 
-            var core = SpineWebView.CoreWebView2;
+            var core = _renderForm.WebView.CoreWebView2;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
@@ -285,6 +227,7 @@ public partial class MainWindow : Window
 
             core.WebMessageReceived += Core_WebMessageReceived;
             core.Navigate($"https://app.local/Spine/viewer.html?v={DateTime.UtcNow.Ticks}");
+            _renderForm.ApplyDwmAndClickThrough();
         }
         catch (Exception ex)
         {
@@ -306,10 +249,14 @@ public partial class MainWindow : Window
             {
                 case "viewerReady":
                     _viewerReady = true;
+                    _renderForm?.ApplyDwmAndClickThrough();
                     PushConfigToViewer();
-                    var syncedGreet = _voiceService.PlayRandom("greeting", _configService.Config);
+                    var greetCat = string.Equals(_configService.Config.Skin, "guilty_bunny_fb", StringComparison.OrdinalIgnoreCase)
+                        ? "guilty_bunny_chat"
+                        : "greeting";
+                    var syncedGreet = _voiceService.PlayRandom(greetCat, _configService.Config);
                     var greet = syncedGreet ?? GreetingMessages[Random.Shared.Next(GreetingMessages.Length)];
-                    ShowSpeechBubble("♥ Marian", greet, "#E6A8C8", durationSeconds: 12);
+                    ShowSpeechBubble($"♥ {MarianSkins.GetCharacterName(_configService.Config.Skin)}", greet, "#E6A8C8", durationSeconds: 12);
                     _ = Task.Delay(5000).ContinueWith(_ =>
                     {
                         try
@@ -321,57 +268,16 @@ public partial class MainWindow : Window
                     });
                     break;
 
-                case "hitmap":
-                    _hitMode = root.GetProperty("mode").GetString() ?? "box";
-                    _charHitRect = new Rect(
-                        root.GetProperty("x").GetDouble(),
-                        root.GetProperty("y").GetDouble(),
-                        root.GetProperty("w").GetDouble(),
-                        root.GetProperty("h").GetDouble());
-                    if (_hitMode == "grid")
-                    {
-                        _hitGridW = root.GetProperty("gw").GetInt32();
-                        _hitGridH = root.GetProperty("gh").GetInt32();
-                        _hitGridData = root.GetProperty("data").GetString() ?? "";
-                    }
-                    UpdateWindowRegion();
-                    break;
-
-                case "bubbleRect":
-                    _bubbleVisible = root.GetProperty("visible").GetBoolean();
-                    _bubbleHitRect = _bubbleVisible
-                        ? new Rect(
-                            root.GetProperty("x").GetDouble(),
-                            root.GetProperty("y").GetDouble(),
-                            root.GetProperty("w").GetDouble(),
-                            root.GetProperty("h").GetDouble())
-                        : Rect.Empty;
-                    UpdateWindowRegion();
-                    break;
-
-                case "dragStart":
-                    break;
-
-                case "dragMove":
-                    {
-                        var forceDrag = root.TryGetProperty("force", out var fp) && fp.GetBoolean();
-                        if (!_configService.Config.LockPosition || forceDrag)
-                        {
-                            var dx = root.GetProperty("dx").GetDouble();
-                            var dy = root.GetProperty("dy").GetDouble();
-                            Left += dx;
-                            Top += dy;
-                        }
-                    }
-                    break;
-
-                case "dragEnd":
-                    SavePosition();
+                case "bellyAnchor":
+                    _bellyLocalX = root.GetProperty("x").GetDouble();
+                    _bellyLocalY = root.GetProperty("y").GetDouble();
+                    _bellyCharW = root.GetProperty("charW").GetDouble();
+                    _bellyCharH = root.GetProperty("charH").GetDouble();
+                    _hasBellyAnchor = true;
+                    SyncHitboxBounds();
                     break;
 
                 case "shootStart":
-                    _isUnclippedForAction = true;
-                    UpdateWindowRegion();
                     _cachedMonitorBounds = GetCurrentMonitorDipBounds();
                     _lastSentAimX = -1;
                     _lastSentAimY = -1;
@@ -415,33 +321,7 @@ public partial class MainWindow : Window
                     break;
 
                 case "actionStart":
-                    _isUnclippedForAction = true;
-                    UpdateWindowRegion();
-                    break;
-
                 case "coverSettled":
-                    _isUnclippedForAction = false;
-                    UpdateWindowRegion();
-                    break;
-
-                case "click":
-                    var costumeCat = VoiceService.GetChatCategoryForSkin(_configService.Config.Skin);
-                    var activeCat = _voiceService.HasAudioInCategory(costumeCat, _configService.Config) ? costumeCat : "chat";
-                    var syncedChat = _voiceService.PlayRandom(activeCat, _configService.Config);
-                    var msg = syncedChat ?? ChatMessages[Random.Shared.Next(ChatMessages.Length)];
-                    ShowSpeechBubble("♥ Marian", msg, "#E6A8C8", durationSeconds: 12);
-                    PlayHopAnimation();
-                    break;
-
-                case "wheel":
-                    var wheelDelta = root.GetProperty("delta").GetDouble();
-                    HandleScaleStep(wheelDelta < 0 ? 0.05 : -0.05);
-                    break;
-
-                case "contextMenu":
-                    MarianContextMenu.PlacementTarget = this;
-                    MarianContextMenu.Placement = PlacementMode.MousePoint;
-                    MarianContextMenu.IsOpen = true;
                     break;
 
                 case "jsError":
@@ -467,32 +347,36 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    private (double ScaleX, double ScaleY) GetDpiScale()
+    {
+        if (_hitboxWindow != null)
+        {
+            var src = PresentationSource.FromVisual(_hitboxWindow);
+            if (src?.CompositionTarget != null)
+            {
+                return (src.CompositionTarget.TransformToDevice.M11, src.CompositionTarget.TransformToDevice.M22);
+            }
+        }
+        return (1.0, 1.0);
+    }
+
     private Point GetCursorDip()
     {
-        if (!GetCursorPos(out var pt)) return new Point(Left + Width / 2, Top);
-        var src = PresentationSource.FromVisual(this);
-        if (src?.CompositionTarget != null)
-        {
-            var m = src.CompositionTarget.TransformFromDevice;
-            return m.Transform(new Point(pt.X, pt.Y));
-        }
-        return new Point(pt.X, pt.Y);
+        if (!GetCursorPos(out var pt)) return new Point(_winLeft + _winWidth / 2, _winTop);
+        var (sx, sy) = GetDpiScale();
+        return new Point(pt.X / sx, pt.Y / sy);
     }
 
     private Rect GetCurrentMonitorDipBounds()
     {
         try
         {
-            var src = PresentationSource.FromVisual(this);
-            var toDevice = src?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
-            var fromDevice = src?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
-
-            var centerDev = toDevice.Transform(new Point(Left + Width * 0.65, Top + Height * 0.5));
-            var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)centerDev.X, (int)centerDev.Y));
+            var (sx, sy) = GetDpiScale();
+            var centerDevX = (int)Math.Round((_winLeft + _winWidth * 0.65) * sx);
+            var centerDevY = (int)Math.Round((_winTop + _winHeight * 0.5) * sy);
+            var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(centerDevX, centerDevY));
             var b = scr.Bounds;
-            var tl = fromDevice.Transform(new Point(b.Left, b.Top));
-            var br = fromDevice.Transform(new Point(b.Right, b.Bottom));
-            return new Rect(tl, br);
+            return new Rect(b.Left / sx, b.Top / sy, b.Width / sx, b.Height / sy);
         }
         catch
         {
@@ -503,8 +387,8 @@ public partial class MainWindow : Window
     private Point GetCurrentMuzzleDip()
     {
         if (_muzzleLocalDip.X > 10 && _muzzleLocalDip.Y > 10)
-            return new Point(Left + _muzzleLocalDip.X, Top + _muzzleLocalDip.Y);
-        return new Point(Left + Width * 0.68, Top + Height * 0.42);
+            return new Point(_winLeft + _muzzleLocalDip.X, _winTop + _muzzleLocalDip.Y);
+        return new Point(_winLeft + _winWidth * 0.68, _winTop + _winHeight * 0.42);
     }
 
     private BulletOverlayWindow EnsureBulletOverlay()
@@ -526,9 +410,10 @@ public partial class MainWindow : Window
             _isFiringActive = false;
             _aimTrackTimer.Stop();
             _bulletOverlay?.StopFiring();
-            if (_viewerReady && SpineWebView.CoreWebView2 != null)
+            _hitboxWindow?.ForceResetPointerState();
+            if (_viewerReady && ActiveWebView != null)
             {
-                _ = SpineWebView.CoreWebView2.ExecuteScriptAsync("window.marianApi && window.marianApi.forceStopShooting();");
+                _ = ActiveWebView.ExecuteScriptAsync("window.marianApi && window.marianApi.forceStopShooting();");
             }
             return;
         }
@@ -540,12 +425,12 @@ public partial class MainWindow : Window
         if (_configService.Config.FlipHorizontal) nx = 1.0 - nx;
         var ny = Math.Clamp(1.0 - ((cursorDip.Y - mon.Top) / Math.Max(1, mon.Height)), 0.0, 1.0);
 
-        if (_viewerReady && SpineWebView.CoreWebView2 != null
+        if (_viewerReady && ActiveWebView != null
             && (Math.Abs(nx - _lastSentAimX) >= 0.003 || Math.Abs(ny - _lastSentAimY) >= 0.003))
         {
             _lastSentAimX = nx;
             _lastSentAimY = ny;
-            _ = SpineWebView.CoreWebView2.ExecuteScriptAsync(
+            _ = ActiveWebView.ExecuteScriptAsync(
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"window.marianApi && window.marianApi.setAim({nx:F3},{ny:F3});"));
         }
@@ -557,85 +442,122 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Shapes the native Win32 window region tightly around Marian's visible alpha silhouette
-    /// plus the active speech bubble (when shown). Every transparent pixel outside this region
-    /// natively passes clicks through to underlying windows with ZERO polling CPU!
-    /// </summary>
-    private void UpdateWindowRegion()
+    private void EnsureHitboxWindow()
     {
-        if (_hwnd == IntPtr.Zero) return;
-
-        // While aiming/reloading, temporarily unclip so Marian's raised stance never clips
-        if (_isUnclippedForAction)
+        if (_hitboxWindow != null && _hitboxWindow.IsLoaded) return;
+        _hitboxWindow = new HitboxWindow(this);
+        if (_renderForm != null && _renderForm.IsHandleCreated)
         {
-            SetWindowRgn(_hwnd, IntPtr.Zero, true);
-            return;
+            new WindowInteropHelper(_hitboxWindow).Owner = _renderForm.Handle;
         }
-
-        var src = PresentationSource.FromVisual(this);
-        var scaleX = src?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-        var scaleY = src?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-
-        IntPtr combined = CreateRectRgn(0, 0, 0, 0);
-
-        void UnionDipRect(double x, double y, double w, double h)
+        _hitboxWindow.SetPersistentOutline(_showHitboxOutline);
+        if (!_userHidden && !_hiddenByFullscreen)
         {
-            if (w <= 0 || h <= 0) return;
-            int l = (int)Math.Floor(x * scaleX);
-            int t = (int)Math.Floor(y * scaleY);
-            int r = (int)Math.Ceiling((x + w) * scaleX);
-            int b = (int)Math.Ceiling((y + h) * scaleY);
-            IntPtr part = CreateRectRgn(l, t, r, b);
-            CombineRgn(combined, combined, part, RGN_OR);
-            DeleteObject(part);
+            _hitboxWindow.Show();
         }
+    }
 
-        // 1. Add Marian's visible alpha silhouette (horizontal run-length merged for speed!)
-        if (_hitMode == "grid" && _hitGridW > 0 && _hitGridH > 0 && _hitGridData.Length >= _hitGridW * _hitGridH)
+    private void SyncRenderAndHitboxBounds()
+    {
+        if (_renderForm != null)
         {
-            double cellW = _charHitRect.Width / _hitGridW;
-            double cellH = _charHitRect.Height / _hitGridH;
-            double pad = 6.0; // generous 6px anti-alias & soft-veil buffer so hands/veil never clip!
+            var (sx, sy) = GetDpiScale();
+            _renderForm.SetPhysicalBounds(
+                (int)Math.Round(_winLeft * sx),
+                (int)Math.Round(_winTop * sy),
+                (int)Math.Round(_winWidth * sx),
+                (int)Math.Round(_winHeight * sy));
+        }
+        SyncHitboxBounds();
+    }
 
-            for (int gy = 0; gy < _hitGridH; gy++)
-            {
-                int runStart = -1;
-                for (int gx = 0; gx <= _hitGridW; gx++)
-                {
-                    bool solid = gx < _hitGridW && _hitGridData[gy * _hitGridW + gx] == '1';
-                    if (solid && runStart < 0)
-                    {
-                        runStart = gx;
-                    }
-                    else if (!solid && runStart >= 0)
-                    {
-                        UnionDipRect(
-                            _charHitRect.X + runStart * cellW - pad,
-                            _charHitRect.Y + gy * cellH - pad,
-                            (gx - runStart) * cellW + pad * 2,
-                            cellH + pad * 2);
-                        runStart = -1;
-                    }
-                }
-            }
-        }
-        else if (_charHitRect.Width > 0 && _charHitRect.Height > 0)
-        {
-            UnionDipRect(_charHitRect.X, _charHitRect.Y, _charHitRect.Width, _charHitRect.Height);
-        }
+    public void SyncHitboxBounds()
+    {
+        if (_hitboxWindow == null) return;
+        var cfg = _configService.Config;
 
-        // 2. Add visible oval speech bubble rect (excluded completely when hidden!)
-        if (_bubbleVisible && _bubbleHitRect.Width > 0 && _bubbleHitRect.Height > 0)
-        {
-            UnionDipRect(_bubbleHitRect.X - 4, _bubbleHitRect.Y - 4, _bubbleHitRect.Width + 8, _bubbleHitRect.Height + 8);
-        }
+        double anchorX = _hasBellyAnchor ? _bellyLocalX : (BubbleLaneWidth + (_winWidth - BubbleLaneWidth) * 0.50);
+        double anchorY = _hasBellyAnchor ? _bellyLocalY : (_winHeight * 0.56);
+        double refSize = _hasBellyAnchor
+            ? Math.Min(_bellyCharW, _bellyCharH)
+            : Math.Min(Math.Max(100, _winWidth - BubbleLaneWidth - 16), Math.Max(100, _winHeight - 16));
 
-        // Windows takes ownership of 'combined' after SetWindowRgn succeeds
-        if (SetWindowRgn(_hwnd, combined, true) == 0)
+        double hbScale = Math.Clamp(cfg.HitboxScale <= 0 ? 0.35 : cfg.HitboxScale, 0.20, 0.85);
+        double hbW = Math.Max(34, refSize * hbScale * 0.90);
+        double hbH = Math.Max(34, refSize * hbScale * 1.05);
+
+        double cx = _winLeft + anchorX + Math.Clamp(cfg.HitboxOffsetX, -80, 80);
+        double cy = _winTop + anchorY + Math.Clamp(cfg.HitboxOffsetY, -80, 80);
+
+        _hitboxWindow.UpdateBounds(cx, cy, hbW, hbH);
+    }
+
+    public void SetHitboxOutlineVisible(bool visible)
+    {
+        _showHitboxOutline = visible;
+        EnsureHitboxWindow();
+        _hitboxWindow?.SetPersistentOutline(visible);
+        _managerWindow?.SyncHitboxOutlineCheck(visible);
+    }
+
+    public void UpdateHitboxFromSettings(bool flashPreview)
+    {
+        EnsureHitboxWindow();
+        SyncHitboxBounds();
+        if (flashPreview)
         {
-            DeleteObject(combined);
+            _hitboxWindow?.FlashOutlineTemporarily();
         }
+    }
+
+    internal void ApplyDragDeltaFromHitbox(double dx, double dy, bool force)
+    {
+        if (_configService.Config.LockPosition && !force) return;
+        _winLeft += dx;
+        _winTop += dy;
+        SyncRenderAndHitboxBounds();
+    }
+
+    internal void EndDragFromHitbox()
+    {
+        SavePosition();
+    }
+
+    internal void BeginHoldShootFromHitbox()
+    {
+        if (!_viewerReady || ActiveWebView == null) return;
+        _ = ActiveWebView.ExecuteScriptAsync("window.marianApi && window.marianApi.startShooting();");
+    }
+
+    internal void EndHoldShootFromHitbox()
+    {
+        if (!_viewerReady || ActiveWebView == null) return;
+        _ = ActiveWebView.ExecuteScriptAsync("window.marianApi && window.marianApi.stopShooting();");
+    }
+
+    internal void TriggerQuickClickFromHitbox()
+    {
+        var costumeCat = VoiceService.GetChatCategoryForSkin(_configService.Config.Skin);
+        var activeCat = _voiceService.HasAudioInCategory(costumeCat, _configService.Config) ? costumeCat : "chat";
+        var syncedChat = _voiceService.PlayRandom(activeCat, _configService.Config);
+        var msg = syncedChat ?? ChatMessages[Random.Shared.Next(ChatMessages.Length)];
+        ShowSpeechBubble($"♥ {MarianSkins.GetCharacterName(_configService.Config.Skin)}", msg, "#E6A8C8", durationSeconds: 12);
+        if (_viewerReady && ActiveWebView != null)
+        {
+            _ = ActiveWebView.ExecuteScriptAsync("window.marianApi && window.marianApi.triggerClick();");
+        }
+    }
+
+    internal void OpenContextMenuFromHitbox(HitboxWindow source)
+    {
+        MarianContextMenu.PlacementTarget = source;
+        MarianContextMenu.Placement = PlacementMode.MousePoint;
+        MarianContextMenu.IsOpen = true;
+    }
+
+    internal void HandleWheelFromHitbox(int delta)
+    {
+        HandleScaleStep(delta > 0 ? 0.05 : -0.05);
     }
 
     private void UpdateWindowBoundsForScale(bool anchorBottomRight)
@@ -647,6 +569,7 @@ public partial class MainWindow : Window
         {
             "last_affection_fb" => (0.96, 1.15),
             "queen_fb"          => (1.24, 1.15),
+            "guilty_bunny_fb"   => (0.84, 1.18),
             _                   => (1.18, 1.04)
         };
 
@@ -656,19 +579,20 @@ public partial class MainWindow : Window
         var newW = BubbleLaneWidth + charW + 16;
         var newH = Math.Max(140, charH + 16);
 
-        if (anchorBottomRight && Width > 0 && Height > 0)
+        if (anchorBottomRight && _winWidth > 0 && _winHeight > 0)
         {
-            Left -= (newW - Width);
-            Top -= (newH - Height);
+            _winLeft -= (newW - _winWidth);
+            _winTop -= (newH - _winHeight);
         }
 
-        Width = newW;
-        Height = newH;
+        _winWidth = newW;
+        _winHeight = newH;
+        SyncRenderAndHitboxBounds();
     }
 
     private void PushConfigToViewer()
     {
-        if (!_viewerReady || SpineWebView.CoreWebView2 == null) return;
+        if (!_viewerReady || ActiveWebView == null) return;
         var cfg = _configService.Config;
         var payload = JsonSerializer.Serialize(new
         {
@@ -681,7 +605,7 @@ public partial class MainWindow : Window
             bubbleOffsetY = Math.Clamp(cfg.BubbleOffsetY, -20, 180),
             lang = cfg.VoiceLanguage
         });
-        _ = SpineWebView.CoreWebView2.ExecuteScriptAsync($"window.marianApi && window.marianApi.applyConfig({payload});");
+        _ = ActiveWebView.ExecuteScriptAsync($"window.marianApi && window.marianApi.applyConfig({payload});");
     }
 
     public void ApplyVisualConfig()
@@ -694,9 +618,9 @@ public partial class MainWindow : Window
     public void PreviewBubblePosition()
     {
         if (_userHidden) SetUserHidden(false);
-        if (!_viewerReady || SpineWebView.CoreWebView2 == null) return;
+        if (!_viewerReady || ActiveWebView == null) return;
         var langJson = JsonSerializer.Serialize(_configService.Config.VoiceLanguage);
-        _ = SpineWebView.CoreWebView2.ExecuteScriptAsync($"window.marianApi && window.marianApi.previewBubble({langJson});");
+        _ = ActiveWebView.ExecuteScriptAsync($"window.marianApi && window.marianApi.previewBubble({langJson});");
     }
 
     public void SetVoiceLanguage(string lang, bool announce)
@@ -762,8 +686,9 @@ public partial class MainWindow : Window
     public void SnapToTaskbarCorner()
     {
         var area = SystemParameters.WorkArea;
-        Left = area.Right - Width - 4;
-        Top = area.Bottom - Height + 8;
+        _winLeft = area.Right - _winWidth - 4;
+        _winTop = area.Bottom - _winHeight + 8;
+        SyncRenderAndHitboxBounds();
         SavePosition();
     }
 
@@ -774,7 +699,7 @@ public partial class MainWindow : Window
         var vRight = vLeft + SystemParameters.VirtualScreenWidth;
         var vBottom = vTop + SystemParameters.VirtualScreenHeight;
 
-        if (Left < vLeft - 240 || Left > vRight - 120 || Top < vTop - 100 || Top > vBottom - 100)
+        if (_winLeft < vLeft - 240 || _winLeft > vRight - 120 || _winTop < vTop - 100 || _winTop > vBottom - 100)
         {
             SnapToTaskbarCorner();
         }
@@ -782,8 +707,8 @@ public partial class MainWindow : Window
 
     private void SavePosition()
     {
-        _configService.Config.WindowLeft = Left;
-        _configService.Config.WindowTop = Top;
+        _configService.Config.WindowLeft = _winLeft;
+        _configService.Config.WindowTop = _winTop;
         _configService.Save();
     }
 
@@ -801,24 +726,38 @@ public partial class MainWindow : Window
 
     private void PlayHopAnimation()
     {
-        if (!_viewerReady || SpineWebView.CoreWebView2 == null) return;
-        _ = SpineWebView.CoreWebView2.ExecuteScriptAsync("window.marianApi && window.marianApi.hop();");
+        if (!_viewerReady || ActiveWebView == null) return;
+        _ = ActiveWebView.ExecuteScriptAsync("window.marianApi && window.marianApi.hop();");
     }
 
     public void ShowSpeechBubble(string badge, string message, string accentHex, int durationSeconds = 13)
     {
-        if (!_viewerReady || SpineWebView.CoreWebView2 == null) return;
+        if (!_viewerReady || ActiveWebView == null) return;
         var b = JsonSerializer.Serialize(badge);
         var m = JsonSerializer.Serialize(message);
         var a = JsonSerializer.Serialize(accentHex);
         var l = JsonSerializer.Serialize(_configService.Config.VoiceLanguage);
-        _ = SpineWebView.CoreWebView2.ExecuteScriptAsync($"window.marianApi && window.marianApi.showBubble({b},{m},{a},{l},{durationSeconds});");
+        _ = ActiveWebView.ExecuteScriptAsync($"window.marianApi && window.marianApi.showBubble({b},{m},{a},{l},{durationSeconds});");
     }
 
     private void SetViewerPaused(bool paused)
     {
-        if (!_viewerReady || SpineWebView.CoreWebView2 == null) return;
-        _ = SpineWebView.CoreWebView2.ExecuteScriptAsync($"window.marianApi && window.marianApi.setPaused({(paused ? "true" : "false")});");
+        if (!_viewerReady || ActiveWebView == null) return;
+        _ = ActiveWebView.ExecuteScriptAsync($"window.marianApi && window.marianApi.setPaused({(paused ? "true" : "false")});");
+    }
+
+    private void ShowVisualLayers()
+    {
+        _renderForm?.Show();
+        _renderForm?.ApplyDwmAndClickThrough();
+        _hitboxWindow?.Show();
+        SyncRenderAndHitboxBounds();
+    }
+
+    private void HideVisualLayers()
+    {
+        _hitboxWindow?.Hide();
+        _renderForm?.Hide();
     }
 
     private void FullscreenTimer_Tick(object? sender, EventArgs e)
@@ -830,7 +769,7 @@ public partial class MainWindow : Window
                 _hiddenByFullscreen = false;
                 if (!_userHidden)
                 {
-                    Show();
+                    ShowVisualLayers();
                     SetViewerPaused(false);
                 }
             }
@@ -842,12 +781,12 @@ public partial class MainWindow : Window
         {
             _hiddenByFullscreen = true;
             SetViewerPaused(true);
-            Hide();
+            HideVisualLayers();
         }
         else if (!isFs && _hiddenByFullscreen)
         {
             _hiddenByFullscreen = false;
-            Show();
+            ShowVisualLayers();
             SetViewerPaused(false);
         }
     }
@@ -858,12 +797,12 @@ public partial class MainWindow : Window
         if (hidden)
         {
             SetViewerPaused(true);
-            Hide();
+            HideVisualLayers();
         }
         else
         {
             _hiddenByFullscreen = false;
-            Show();
+            ShowVisualLayers();
             SetViewerPaused(false);
         }
         _trayService.UpdateState(_configService.Config, !_userHidden);
@@ -922,6 +861,7 @@ public partial class MainWindow : Window
         MenuMute.IsChecked = cfg.Muted;
         MenuFlip.IsChecked = cfg.FlipHorizontal;
         MenuLock.IsChecked = cfg.LockPosition;
+        MenuShowHitbox.IsChecked = _showHitboxOutline;
 
         foreach (var obj in MenuSkinsRoot.Items)
         {
@@ -961,6 +901,11 @@ public partial class MainWindow : Window
         _configService.Config.LockPosition = MenuLock.IsChecked;
         _configService.Save();
         _managerWindow?.SyncControlsFromConfig();
+    }
+
+    private void MenuShowHitbox_Click(object sender, RoutedEventArgs e)
+    {
+        SetHitboxOutlineVisible(MenuShowHitbox.IsChecked);
     }
 
     private void MenuResetPos_Click(object sender, RoutedEventArgs e) => SnapToTaskbarCorner();

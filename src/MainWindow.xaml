@@ -1,24 +1,19 @@
 <Window x:Class="MyDesktopWife.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="MyDesktopWife"
+        Title="MyDesktopWifeHost"
         WindowStyle="None"
-        AllowsTransparency="False"
+        AllowsTransparency="True"
         Background="Transparent"
-        Topmost="True"
         ShowInTaskbar="False"
-        ResizeMode="NoResize"
-        Width="480"
-        Height="310"
-        UseLayoutRounding="True">
+        ShowActivated="False"
+        Focusable="False"
+        Width="1"
+        Height="1"
+        Left="-32000"
+        Top="-32000">
 
     <Grid Background="Transparent">
-        <wv2:WebView2 x:Name="SpineWebView"
-                      HorizontalAlignment="Stretch"
-                      VerticalAlignment="Stretch"
-                      DefaultBackgroundColor="Transparent"/>
-
         <Grid.ContextMenu>
             <ContextMenu x:Name="MarianContextMenu" Opened="MarianContextMenu_Opened">
                 <MenuItem Header="📅 Quản lý Lịch trình &amp; Cài đặt" Click="MenuOpenManager_Click" FontWeight="SemiBold"/>
@@ -34,10 +29,11 @@
                 </MenuItem>
                 <MenuItem Header="🔊 Tăng âm lượng (+10%)" Click="MenuVolumeUp_Click"/>
                 <MenuItem Header="🔉 Giảm âm lượng (-10%)" Click="MenuVolumeDown_Click"/>
-                <MenuItem x:Name="MenuSkinsRoot" Header="👗 Đổi trang phục Marian"/>
+                <MenuItem x:Name="MenuSkinsRoot" Header="👗 Đổi nhân vật / trang phục"/>
                 <Separator/>
                 <MenuItem x:Name="MenuFlip" Header="↔️ Lật trái / phải" IsCheckable="True" Click="MenuFlip_Click"/>
                 <MenuItem x:Name="MenuLock" Header="🔒 Khóa vị trí" IsCheckable="True" Click="MenuLock_Click"/>
+                <MenuItem x:Name="MenuShowHitbox" Header="🎯 Hiện khung Hitbox" IsCheckable="True" Click="MenuShowHitbox_Click"/>
                 <MenuItem Header="📍 Đặt về góc Taskbar" Click="MenuResetPos_Click"/>
                 <Separator/>
                 <MenuItem Header="👁️ Tạm ẩn Marian" Click="MenuHide_Click"/>

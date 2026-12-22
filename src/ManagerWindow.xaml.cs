@@ -133,6 +133,16 @@ public partial class ManagerWindow : Window
             BubbleOffsetYSlider.Value = Math.Clamp(cfg.BubbleOffsetY, -20, 180);
             BubbleOffsetYText.Text = $"{BubbleOffsetYSlider.Value:0} px";
 
+            // Hitbox controls
+            var hbPct = Math.Round((cfg.HitboxScale <= 0 ? 0.35 : cfg.HitboxScale) * 100);
+            HitboxScaleSlider.Value = Math.Clamp(hbPct, 20, 85);
+            HitboxScaleText.Text = $"{HitboxScaleSlider.Value:0}%";
+            HitboxOffsetXSlider.Value = Math.Clamp(cfg.HitboxOffsetX, -80, 80);
+            HitboxOffsetXText.Text = $"{HitboxOffsetXSlider.Value:0} px";
+            HitboxOffsetYSlider.Value = Math.Clamp(cfg.HitboxOffsetY, -80, 80);
+            HitboxOffsetYText.Text = $"{HitboxOffsetYSlider.Value:0} px";
+            ShowHitboxOutlineCheck.IsChecked = _mainWindow.ShowHitboxOutline;
+
             FlipCheck.IsChecked = cfg.FlipHorizontal;
             LockCheck.IsChecked = cfg.LockPosition;
             AutoHideFsCheck.IsChecked = cfg.AutoHideFullscreen;
@@ -381,6 +391,56 @@ public partial class ManagerWindow : Window
 
         _mainWindow.ApplyVisualConfig();
         _mainWindow.PreviewBubblePosition();
+    }
+
+    public void SyncHitboxOutlineCheck(bool visible)
+    {
+        if (ShowHitboxOutlineCheck == null) return;
+        _isSyncing = true;
+        try
+        {
+            ShowHitboxOutlineCheck.IsChecked = visible;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+    }
+
+    private void ShowHitboxOutline_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || _mainWindow == null) return;
+        _mainWindow.SetHitboxOutlineVisible(ShowHitboxOutlineCheck.IsChecked == true);
+    }
+
+    private void HitboxSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncing || _configService == null || HitboxScaleText == null || HitboxOffsetXText == null || HitboxOffsetYText == null) return;
+
+        var hbPct = Math.Round(HitboxScaleSlider.Value);
+        var ox = Math.Round(HitboxOffsetXSlider.Value);
+        var oy = Math.Round(HitboxOffsetYSlider.Value);
+
+        HitboxScaleText.Text = $"{hbPct:0}%";
+        HitboxOffsetXText.Text = $"{ox:0} px";
+        HitboxOffsetYText.Text = $"{oy:0} px";
+
+        _configService.Config.HitboxScale = hbPct / 100.0;
+        _configService.Config.HitboxOffsetX = ox;
+        _configService.Config.HitboxOffsetY = oy;
+        _configService.Save();
+
+        _mainWindow.UpdateHitboxFromSettings(flashPreview: true);
+    }
+
+    private void ResetHitbox_Click(object sender, RoutedEventArgs e)
+    {
+        _configService.Config.HitboxScale = 0.35;
+        _configService.Config.HitboxOffsetX = 0;
+        _configService.Config.HitboxOffsetY = 0;
+        _configService.Save();
+        SyncControlsFromConfig();
+        _mainWindow.UpdateHitboxFromSettings(flashPreview: true);
     }
 
     private void ResetBubble_Click(object sender, RoutedEventArgs e)

@@ -59,7 +59,7 @@ public partial class App : Application
             _trayService = new TrayIconService();
 
             _mainWindow = new MainWindow(_configService, _voiceService, _reminderService, _trayService);
-            _mainWindow.Show();
+            _mainWindow.StartApp();
         }
         catch (Exception ex)
         {
@@ -71,6 +71,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _mainWindow?.DisposeWindows();
         _reminderService?.Dispose();
         _voiceService?.Dispose();
         _trayService?.Dispose();

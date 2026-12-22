@@ -32,6 +32,11 @@ public sealed class AppConfig
     public double BubbleOffsetX { get; set; } = 78;
     public double BubbleOffsetY { get; set; } = 8;
 
+    // Điều chỉnh Hitbox tương tác (tâm ở vùng bụng Marian; ngoài hitbox bấm xuyên 100%)
+    public double HitboxScale { get; set; } = 0.35; // 0.20 - 0.85
+    public double HitboxOffsetX { get; set; } = 0;  // -80 .. +80 px
+    public double HitboxOffsetY { get; set; } = 0;  // -80 .. +80 px
+
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
 
@@ -54,11 +59,19 @@ public static class MarianSkins
 
     public static readonly IReadOnlyList<SkinInfo> All = new List<SkinInfo>
     {
-        new("last_affection_cover", "Last Affection — Váy cưới (Ngồi • Giữ chuột để bắn)", "last_affection_cover.png"),
+        new("last_affection_cover", "Marian: Last Affection — Váy cưới (Ngồi • Giữ chuột để bắn)", "last_affection_cover.png"),
         new("queen_cover", "Marian: Queen — Mặc định (Ngồi • Giữ chuột để bắn)", "queen_cover.png"),
-        new("last_affection_fb", "Last Affection — Váy cưới (Đứng • Động như Lobby)", "last_affection_fb.png"),
+        new("last_affection_fb", "Marian: Last Affection — Váy cưới (Đứng • Động như Lobby)", "last_affection_fb.png"),
         new("queen_fb", "Marian: Queen — Mặc định (Đứng • Động như Lobby)", "queen_fb.png"),
+        new("guilty_bunny_fb", "Guilty: Mighty Bunny — Đứng (Bấm đổi tư thế & giữ nguyên)", "guilty_bunny_fb.png"),
     };
+
+    public static string GetCharacterName(string? id)
+    {
+        if (string.Equals(id, "guilty_bunny_fb", StringComparison.OrdinalIgnoreCase))
+            return "Guilty";
+        return "Marian";
+    }
 
     public static SkinInfo GetOrDefault(string? id)
     {
