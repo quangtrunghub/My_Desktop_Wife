@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MyDesktopWife Wallpaper</title>
+<style>
+  :root {
+    --accent: #e6a8c8;
+    --accent2: #8ab4f8;
+    --accent-outline: #d47aa9;
+    --accent-pastel: #fce6f2;
+    --accent-glow: rgba(230, 168, 200, 0.54);
+    --accent-soft: rgba(230, 168, 200, 0.16);
+    --accent-border: rgba(230, 168, 200, 0.52);
+    --clock-opacity: 0.68;
+    --clock-scale: 1;
+    --ui-scale: 1;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #0b0d15;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: #f4f6fb;
+  }
+
+  #scene {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* Base obsidian dark gradient (shown when no gallery item is active) */
+  #bg-obsidian {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background:
+      radial-gradient(ellipse at 28% 22%, rgba(230, 168, 200, 0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at 74% 72%, rgba(138, 180, 248, 0.08) 0%, transparent 52%),
+      linear-gradient(160deg, #0b0d15 0%, #121626 55%, #0c0f1a 100%);
+  }
+
+  /* Dual media layers for calm feathered liquid-wave transition */
+  .bg-layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .bg-layer.hidden {
+    display: none;
+  }
+
+  .bg-layer img,
+  .bg-layer video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center center;
+    display: none;
+  }
+
+  #ripple-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 6;
+    display: none;
+  }
+
+  #bg-dim {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    background: rgba(8, 10, 18, 0.14);
+    pointer-events: none;
+    transition: background 0.25s ease;
+  }
+
+  /* Desktop Widgets Layer */
+  #widgets-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  /* Clock Widget (Video Sticker / Outlined Neon / Clean) */
+  #w-clock {
+    position: absolute;
+    right: 48px;
+    top: 12%;
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    background: transparent;
+    opacity: var(--clock-opacity);
+    transform: scale(var(--clock-scale));
+    transform-origin: right top;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  .clock-standard {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .clock-video-wrap {
+    display: none;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  #w-clock.style-video .clock-standard { display: none; }
+  #w-clock.style-video .clock-video-wrap { display: flex; }
+
+  #clock-video-svg {
+    width: clamp(230px, 24vw, 355px);
+    height: auto;
+    overflow: visible;
+  }
+
+  #vclk-text {
+    font-family: "Arial Rounded MT Bold", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    font-size: 92px;
+    font-weight: 700;
+    paint-order: stroke fill;
+    stroke: var(--accent-outline);
+    stroke-width: 12px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    letter-spacing: 2px;
+  }
+
+  #vclk-colon {
+    fill: var(--accent2);
+    stroke: var(--accent-outline);
+    stroke-width: 10px;
+  }
+
+  .vclk-meta {
+    margin-top: -6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #f4f7ff;
+    background: rgba(14, 16, 26, 0.36);
+    border: 1.2px solid var(--accent-border);
+    border-radius: 999px;
+    padding: 3px 12px;
+    letter-spacing: 0.35px;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72);
+    box-shadow: 0 0 12px var(--accent-soft);
+  }
+
+  .clock-time {
+    font-size: clamp(56px, 6.2vw, 96px);
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+    white-space: nowrap;
+    color: #ffffff;
+    transition: color 0.35s ease, -webkit-text-stroke-color 0.35s ease, text-shadow 0.35s ease;
+  }
+
+  #w-clock.style-outlined .clock-time {
+    color: #ffffff;
+    -webkit-text-stroke: 2.6px var(--accent-outline);
+    paint-order: stroke fill;
+    text-shadow:
+      0 0 14px var(--accent-glow),
+      0 0 28px var(--accent-glow),
+      0 4px 12px rgba(0, 0, 0, 0.72);
+  }
+
+  #w-clock.style-outlined .clock-sec {
+    -webkit-text-stroke: 1.3px var(--accent-outline);
+    paint-order: stroke fill;
+    color: #fdf6fb;
+    opacity: 0.92;
+  }
+
+  #w-clock.style-outlined .clock-date {
+    text-shadow:
+      0 0 10px var(--accent-glow),
+      0 2px 8px rgba(0, 0, 0, 0.90);
+  }
+
+  #w-clock.style-clean .clock-time {
+    color: #ffffff;
+    -webkit-text-stroke: 0 transparent;
+    text-shadow: 0 3px 14px rgba(0, 0, 0, 0.78);
+  }
+
+  .clock-sec {
+    font-size: 0.38em;
+    font-weight: 700;
+    margin-left: 6px;
+    color: var(--accent);
+    opacity: 0.9;
+  }
+
+  .clock-date {
+    margin-top: 8px;
+    font-size: clamp(13px, 1.15vw, 17px);
+    font-weight: 600;
+    color: #eef2fc;
+    letter-spacing: 0.35px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.88);
+  }
+
+  /* Schedule & Water Widget (below clock, 100% transparent) */
+  #w-schedule {
+    position: absolute;
+    right: 52px;
+    top: calc(14% + clamp(112px, 12vw, 170px));
+    width: 320px;
+    max-height: 44vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: transparent;
+  }
+
+  #w-sched-list {
+    overflow-y: auto;
+    flex: 1 1 auto;
+  }
+
+  .w-title {
+    font-size: calc(13px * var(--ui-scale));
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.4px;
+    margin-bottom: calc(5px * var(--ui-scale));
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.92);
+  }
+
+  .water-pill {
+    font-size: calc(12px * var(--ui-scale));
+    color: var(--accent2);
+    padding: 1px 0 calc(6px * var(--ui-scale)) 0;
+    margin-bottom: calc(4px * var(--ui-scale));
+    text-align: right;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.92);
+  }
+
+  .sched-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: calc(8px * var(--ui-scale));
+    padding: calc(5px * var(--ui-scale)) 2px;
+    font-size: calc(13px * var(--ui-scale));
+    color: #f4f7ff;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    text-shadow: 0 1px 7px rgba(0, 0, 0, 0.92);
+  }
+
+  .sched-check {
+    width: calc(15px * var(--ui-scale));
+    height: calc(15px * var(--ui-scale));
+    flex-shrink: 0;
+    border-radius: 4px;
+    border: 1.5px solid var(--accent-border);
+    background: rgba(12, 16, 28, 0.42);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(10.5px * var(--ui-scale));
+    font-weight: 800;
+    color: transparent;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.65);
+  }
+
+  .sched-row.done .sched-check {
+    background: var(--accent);
+    border-color: #ffffff;
+    color: #0d101c;
+  }
+
+  .sched-row.done .sched-time,
+  .sched-row.done .sched-text {
+    text-decoration: line-through;
+    opacity: 0.52;
+  }
+
+  .sched-time {
+    font-weight: 700;
+    color: #f7d494;
+    font-size: calc(12.5px * var(--ui-scale));
+    min-width: calc(42px * var(--ui-scale));
+    text-align: right;
+  }
+
+  .sched-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: calc(100% - 76px);
+  }
+
+  /* Audio Visualizer floating directly above the Icon Dock bar */
+  #w-visualizer {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 84px;
+    width: 560px;
+    height: 76px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: transparent;
+    pointer-events: none;
+    contain: strict;
+    will-change: contents;
+  }
+
+  #viz-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="bg-obsidian"></div>
+
+  <div id="bg-layer-a" class="bg-layer hidden">
+    <img id="bg-img-a" alt="" crossorigin="anonymous" />
+    <video id="bg-vid-a" autoplay loop muted playsinline crossorigin="anonymous"></video>
+  </div>
+
+  <div id="bg-layer-b" class="bg-layer hidden">
+    <img id="bg-img-b" alt="" crossorigin="anonymous" />
+    <video id="bg-vid-b" autoplay loop muted playsinline crossorigin="anonymous"></video>
+  </div>
+
+  <canvas id="ripple-canvas"></canvas>
+  <div id="bg-dim"></div>
+
+  <div id="widgets-layer">
+    <div id="w-clock" class="style-video">
+      <div class="clock-video-wrap">
+        <svg id="clock-video-svg" viewBox="0 0 380 118" aria-label="Clock">
+          <defs>
+            <linearGradient id="clkGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(255,255,255,0.92)" />
+              <stop id="clk-grad-bot" offset="100%" stop-color="#fce6f2" stop-opacity="0.82" />
+            </linearGradient>
+            <filter id="clkShadow" x="-15%" y="-15%" width="130%" height="145%">
+              <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="var(--accent)" flood-opacity="0.58" />
+            </filter>
+          </defs>
+          <text id="vclk-text" x="372" y="88" text-anchor="end" fill="url(#clkGrad)" filter="url(#clkShadow)">
+            <tspan id="vclk-hh">00</tspan><tspan id="vclk-colon" dx="2">:</tspan><tspan id="vclk-mm" dx="2">00</tspan>
+          </text>
+        </svg>
+        <div id="vclk-meta" class="vclk-meta">...</div>
+      </div>
+
+      <div class="clock-standard">
+        <div class="clock-time"><span id="clock-hm">00:00</span><span id="clock-s" class="clock-sec">00</span></div>
+        <div id="clock-date" class="clock-date">...</div>
+      </div>
+    </div>
+
+    <div id="w-schedule">
+      <div class="w-title"><span>📅 Lịch trình hôm nay</span></div>
+      <div id="w-water-pill" class="water-pill">💧 Nhắc uống nước...</div>
+      <div id="w-sched-list"></div>
+    </div>
+
+    <div id="w-visualizer">
+      <canvas id="viz-canvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const post = (obj) => {
+    try {
+      if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(obj);
+    } catch (_) {}
+  };
+
+  window.addEventListener('error', (e) => {
+    post({ type: 'jsError', message: `${e.message} (${e.filename}:${e.lineno})` });
+  });
+
+  const layers = [
+    { wrap: document.getElementById('bg-layer-a'), img: document.getElementById('bg-img-a'), vid: document.getElementById('bg-vid-a') },
+    { wrap: document.getElementById('bg-layer-b'), img: document.getElementById('bg-img-b'), vid: document.getElementById('bg-vid-b') }
+  ];
+  let activeLayerIdx = 0;
+  let currentBgUrl = null;
+  let currentIsVideo = false;
+  let transitionToken = 0;
+  let rippleRafId = 0;
+  let activeTransitionCleanup = null;
+
+  const rippleCanvas = document.getElementById('ripple-canvas');
+  const rippleCtx = rippleCanvas.getContext('2d', { willReadFrequently: true });
+  const bgDim = document.getElementById('bg-dim');
+  const wClock = document.getElementById('w-clock');
+  const wSchedule = document.getElementById('w-schedule');
+  const wVisualizer = document.getElementById('w-visualizer');
+  const vizCanvas = document.getElementById('viz-canvas');
+  const vizCtx = vizCanvas.getContext('2d', { willReadFrequently: true });
+
+  const state = {
+    fps: 30,
+    dim: 0.14,
+    isPrimary: true,
+    showClock: true,
+    reserveClockSpace: true,
+    clockStyle: 'video',
+    clockOpacity: 0.68,
+    clockScale: 1.0,
+    showSchedule: true,
+    showVisualizer: true,
+    visualizerStyle: 'mirror',
+    hasIconDock: true,
+    monitorWidthPx: 0,
+    monitorHeightPx: 0,
+    workLeftPx: 0,
+    workTopPx: 0,
+    workRightInsetPx: 0,
+    workBottomInsetPx: 0,
+    workWidthPx: 0,
+    workHeightPx: 0,
+    dockWidthPx: 0,
+    dockCenterOffsetXPx: 0,
+    dockTopFromBottomPx: 0,
+    dynamicThemeEnabled: true
+  };
+
+  let widgetScheduleEnabled = true;
+  let widgetWaterEnabled = true;
+  let lastSchedSig = '';
+
+  let isPaused = false;
+  let rafId = 0;
+  let lastTickMs = 0;
+  let currentAccent = '#e6a8c8';
+  let currentAccent2 = '#8ab4f8';
+  let currentAccentPastel = '#fce6f2';
+  let vizCssW = 560;
+  let vizCssH = 76;
+
+  // Cached visualizer gradients & pre-allocated typed buffers (0 allocations/frame!)
+  let cachedMirrorGrad = null;
+  let cachedBarsGrad = null;
+  let cachedWaveBackGrad = null;
+  let cachedWaveFrontGrad = null;
+  let cachedIdleGrad = null;
+  let cachedGlowFill = '';
+  let cachedPeakFill = 'rgba(255,255,255,0.85)';
+  let cachedWaveGlowStroke = '';
+  function invalidateVizGradients() {
+    cachedMirrorGrad = null;
+    cachedBarsGrad = null;
+    cachedWaveBackGrad = null;
+    cachedWaveFrontGrad = null;
+    cachedIdleGrad = null;
+    cachedGlowFill = hexToRgba(currentAccent, 0.22);
+    cachedWaveGlowStroke = hexToRgba(currentAccent, 0.26);
+  }
+
+  const MAX_BARS = 80;
+  const barBuf = new Float32Array(MAX_BARS * 4);
+  const capBuf = new Float32Array(MAX_BARS * 3);
+  const MAX_WAVE_PTS = 128;
+  const wavePtsX = new Float32Array(MAX_WAVE_PTS);
+  const wavePtsY = new Float32Array(MAX_WAVE_PTS);
+
+  const BAND_COUNT = 48;
+  const targetSpectrum = new Float32Array(BAND_COUNT);
+  const displayVals = new Float32Array(BAND_COUNT);
+  const waveLagVals = new Float32Array(BAND_COUNT);
+  const peakVals = new Float32Array(BAND_COUNT);
+  const peakVel = new Float32Array(BAND_COUNT);
+  let lastSpectrumUtc = 0;
+  let lastSentPaletteKey = '';
+
+  // --- Software 2D Canvas Sizing (DPR=1 saves 2.25x fill-rate & GPU texture memory) ---
+  function resizeVizCanvas() {
+    const dpr = 1;
+    const rect = wVisualizer.getBoundingClientRect();
+    const w = Math.max(100, Math.round(rect.width || vizCssW));
+    const h = Math.max(36, Math.round(rect.height || vizCssH));
+    if (w !== vizCssW || h !== vizCssH) {
+      vizCssW = w;
+      vizCssH = h;
+      invalidateVizGradients();
+    }
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (vizCanvas.width !== pw || vizCanvas.height !== ph) {
+      vizCanvas.width = pw;
+      vizCanvas.height = ph;
+      invalidateVizGradients();
+    }
+    vizCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function layoutResponsiveOverlay() {
+    const viewW = Math.max(1, window.innerWidth || 1920);
+    const viewH = Math.max(1, window.innerHeight || 1080);
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const monW = state.monitorWidthPx > 0 ? state.monitorWidthPx : viewW * dpr;
+    const monH = state.monitorHeightPx > 0 ? state.monitorHeightPx : viewH * dpr;
+    const pxToCssX = viewW / Math.max(1, monW);
+    const pxToCssY = viewH / Math.max(1, monH);
+
+    const workLeftCss = (state.workLeftPx || 0) * pxToCssX;
+    const workTopCss = (state.workTopPx || 0) * pxToCssY;
+    const workRightCss = (state.workRightInsetPx || 0) * pxToCssX;
+    const workBottomCss = (state.workBottomInsetPx || 0) * pxToCssY;
+    const workWCss = (state.workWidthPx > 0 ? state.workWidthPx : monW) * pxToCssX;
+    const workHCss = (state.workHeightPx > 0 ? state.workHeightPx : monH) * pxToCssY;
+
+    const refW = Math.min(workWCss, workHCss * 1.78);
+    const uiScale = Math.max(0.76, Math.min(1.30, refW / 1480));
+    document.documentElement.style.setProperty('--ui-scale', uiScale.toFixed(3));
+
+    // Clock layout (Primary monitor only)
+    const marginRight = Math.round(workRightCss + Math.max(24, Math.min(56, workWCss * 0.03)));
+    const marginTop = Math.round(workTopCss + Math.max(22, Math.min(54, workHCss * 0.042)));
+    wClock.style.display = state.showClock ? 'flex' : 'none';
+    wClock.style.right = `${marginRight}px`;
+    wClock.style.top = `${marginTop}px`;
+    const videoSvg = document.getElementById('clock-video-svg');
+    if (videoSvg) videoSvg.style.width = `${Math.round(Math.max(190, Math.min(375, refW * 0.215)))}px`;
+    const clockTimeEl = wClock.querySelector('.clock-time');
+    if (clockTimeEl) clockTimeEl.style.fontSize = `${Math.round(Math.max(44, Math.min(104, refW * 0.056)))}px`;
+    const clockDateElRef = document.getElementById('clock-date');
+    if (clockDateElRef) clockDateElRef.style.fontSize = `${Math.round(Math.max(11, Math.min(18, 14 * uiScale)))}px`;
+    const vclkMetaElRef = document.getElementById('vclk-meta');
+    if (vclkMetaElRef) vclkMetaElRef.style.fontSize = `${Math.round(Math.max(10, Math.min(15, 12 * uiScale)))}px`;
+
+    // Visualizer layout (synced exactly to DesktopIconDockWindow width & center)
+    const vizH = Math.max(54, Math.min(92, Math.round(workHCss * 0.085)));
+    if (state.hasIconDock && state.dockWidthPx > 0) {
+      const dockWCss = Math.round(state.dockWidthPx * pxToCssX);
+      const dockCenterCss = Math.round(state.dockCenterOffsetXPx * pxToCssX);
+      const dockTopFromBottomCss = Math.round(state.dockTopFromBottomPx * pxToCssY);
+      wVisualizer.style.width = `${dockWCss}px`;
+      wVisualizer.style.height = `${vizH}px`;
+      wVisualizer.style.left = `${dockCenterCss}px`;
+      wVisualizer.style.bottom = `${dockTopFromBottomCss + 6}px`;
+    } else {
+      const minW = Math.min(420, workWCss * 0.78);
+      const maxW = Math.min(1520, workWCss * 0.74);
+      const vizW = Math.round(Math.max(minW, Math.min(maxW, workWCss * 0.56)));
+      const centerCss = Math.round(workLeftCss + workWCss * 0.5);
+      wVisualizer.style.width = `${vizW}px`;
+      wVisualizer.style.height = `${vizH}px`;
+      wVisualizer.style.left = `${centerCss}px`;
+      wVisualizer.style.bottom = `${Math.round(workBottomCss + Math.max(14, workHCss * 0.02))}px`;
+    }
+    wVisualizer.style.display = state.showVisualizer ? 'flex' : 'none';
+    resizeVizCanvas();
+    if (!rafId && state.showVisualizer) drawVisualizer();
+
+    // Schedule & Water widget layout
+    const showAnySched = state.showSchedule && (widgetScheduleEnabled || widgetWaterEnabled);
+    wSchedule.style.display = showAnySched ? 'flex' : 'none';
+    const schedW = Math.round(Math.max(230, Math.min(400, workWCss * 0.22)));
+    wSchedule.style.width = `${schedW}px`;
+    wSchedule.style.right = `${marginRight + 4}px`;
+    let schedTop = marginTop;
+    if (state.showClock || state.reserveClockSpace) {
+      const clockReserveH = Math.round((state.clockStyle === 'video' ? 118 : 110) * uiScale * Math.max(0.6, Math.min(1.5, state.clockScale || 1.0)));
+      schedTop = marginTop + clockReserveH + Math.round(16 * uiScale);
+    }
+    wSchedule.style.top = `${schedTop}px`;
+    const bottomClearance = (state.showVisualizer || state.hasIconDock)
+      ? ((parseFloat(wVisualizer.style.bottom) || 0) + vizH + 14)
+      : (workBottomCss + 24);
+    wSchedule.style.maxHeight = `${Math.max(110, Math.round(viewH - schedTop - bottomClearance))}px`;
+  }
+  layoutResponsiveOverlay();
+  window.addEventListener('resize', layoutResponsiveOverlay);
+
+  // --- Dynamic Color Palette Extraction ---
+  const OBSIDIAN_PALETTE = { accent: '#e6a8c8', accent2: '#8ab4f8', outline: '#d47aa9' };
+
+  function hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(1, s));
+    l = Math.max(0, Math.min(1, l));
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toH = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+    return `#${toH(r)}${toH(g)}${toH(b)}`;
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0;
+    const l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+      else if (max === g) h = ((b - r) / d + 2) * 60;
+      else h = ((r - g) / d + 4) * 60;
+    }
+    return { h, s, l };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = (hex || '#e6a8c8').replace('#', '');
+    if (clean.length !== 6) return `rgba(230, 168, 200, ${alpha})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  const paletteCanvas = document.createElement('canvas');
+  paletteCanvas.width = 48;
+  paletteCanvas.height = 48;
+  const paletteCtx = paletteCanvas.getContext('2d', { willReadFrequently: true });
+
+  function extractPaletteFromSource(sourceEl) {
+    try {
+      const sw = sourceEl.naturalWidth || sourceEl.videoWidth || 0;
+      const sh = sourceEl.naturalHeight || sourceEl.videoHeight || 0;
+      if (sw < 2 || sh < 2) return null;
+      paletteCtx.clearRect(0, 0, 48, 48);
+      paletteCtx.drawImage(sourceEl, 0, 0, 48, 48);
+      const data = paletteCtx.getImageData(0, 0, 48, 48).data;
+
+      const bins = new Array(24).fill(0);
+      const binSat = new Array(24).fill(0);
+      let sumCount = 0;
+
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        const { h, s, l } = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+        if (l < 0.08 || l > 0.94 || s < 0.14) continue;
+        const midWeight = 1 - Math.abs(l - 0.52) * 1.45;
+        const w = Math.max(0.05, s * Math.max(0.15, midWeight));
+        const idx = Math.floor(h / 15) % 24;
+        bins[idx] += w;
+        binSat[idx] += s * w;
+        sumCount += w;
+      }
+
+      if (sumCount < 1.5) return OBSIDIAN_PALETTE;
+
+      const ranked = bins.map((w, i) => ({ i, w })).sort((a, b) => b.w - a.w);
+      const top1 = ranked[0].i;
+      const h1 = top1 * 15 + 7.5;
+      const s1 = Math.max(0.56, Math.min(0.88, (binSat[top1] / Math.max(0.01, bins[top1])) * 1.15));
+
+      let top2 = -1;
+      for (let k = 1; k < ranked.length; k++) {
+        if (ranked[k].w <= 0) break;
+        const diff = Math.abs(ranked[k].i - top1);
+        const circ = Math.min(diff, 24 - diff);
+        if (circ >= 3) { top2 = ranked[k].i; break; }
+      }
+      const h2 = top2 >= 0 ? (top2 * 15 + 7.5) : ((h1 + 42) % 360);
+      const s2 = top2 >= 0 ? Math.max(0.52, Math.min(0.86, (binSat[top2] / Math.max(0.01, bins[top2])) * 1.15)) : 0.72;
+
+      return {
+        accent: hslToHex(h1, s1, 0.74),
+        accent2: hslToHex(h2, s2, 0.72),
+        outline: hslToHex(h1, Math.min(0.95, s1 + 0.12), 0.58)
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function mixWithWhite(hex, whiteWeight) {
+    const clean = (hex || '#e6a8c8').replace('#', '');
+    if (clean.length !== 6) return '#fce6f2';
+    const r = Math.round(parseInt(clean.slice(0, 2), 16) * (1 - whiteWeight) + 255 * whiteWeight);
+    const g = Math.round(parseInt(clean.slice(2, 4), 16) * (1 - whiteWeight) + 255 * whiteWeight);
+    const b = Math.round(parseInt(clean.slice(4, 6), 16) * (1 - whiteWeight) + 255 * whiteWeight);
+    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+  }
+
+  function applyThemePalette(palette) {
+    if (!palette) return;
+    const pastel = mixWithWhite(palette.accent, 0.72);
+    currentAccent = palette.accent;
+    currentAccent2 = palette.accent2;
+    currentAccentPastel = pastel;
+    invalidateVizGradients();
+    const root = document.documentElement.style;
+    root.setProperty('--accent', palette.accent);
+    root.setProperty('--accent2', palette.accent2);
+    root.setProperty('--accent-outline', palette.outline || palette.accent);
+    root.setProperty('--accent-pastel', pastel);
+    root.setProperty('--accent-glow', hexToRgba(palette.accent, 0.54));
+    root.setProperty('--accent-soft', hexToRgba(palette.accent, 0.16));
+    root.setProperty('--accent-border', hexToRgba(palette.accent, 0.52));
+    const gradBot = document.getElementById('clk-grad-bot');
+    if (gradBot) gradBot.setAttribute('stop-color', pastel);
+
+    const key = `${palette.accent}|${palette.accent2}`;
+    if (key !== lastSentPaletteKey) {
+      lastSentPaletteKey = key;
+      post({ type: 'themePaletteChanged', accent: palette.accent, accent2: palette.accent2 });
+    }
+    if (!rafId && state.showVisualizer) drawVisualizer();
+  }
+
+  function syncThemeFromActiveLayer() {
+    if (!state.dynamicThemeEnabled) {
+      applyThemePalette(OBSIDIAN_PALETTE);
+      return;
+    }
+    if (!currentBgUrl) {
+      applyThemePalette(OBSIDIAN_PALETTE);
+      return;
+    }
+    const layer = layers[activeLayerIdx];
+    const el = currentIsVideo ? layer.vid : layer.img;
+    const pal = extractPaletteFromSource(el);
+    if (pal) applyThemePalette(pal);
+  }
+
+  // --- Calm Multi-Ring Feathered Liquid Wave Transition ---
+  function prepareRippleCanvas() {
+    const viewW = Math.max(1, window.innerWidth || 1920);
+    const viewH = Math.max(1, window.innerHeight || 1080);
+    const scale = Math.min(1, 1280 / viewW);
+    const cw = Math.max(320, Math.round(viewW * scale));
+    const ch = Math.max(180, Math.round(viewH * scale));
+    if (rippleCanvas.width !== cw || rippleCanvas.height !== ch) {
+      rippleCanvas.width = cw;
+      rippleCanvas.height = ch;
+    }
+    return { cw, ch, scale };
+  }
+
+  function clearLayerEffects(layer) {
+    layer.wrap.style.clipPath = '';
+    layer.wrap.style.transform = '';
+    layer.wrap.style.opacity = '';
+    layer.wrap.style.willChange = 'auto';
+  }
+
+  function releaseLayerMedia(layer) {
+    layer.img.onload = null;
+    layer.img.onerror = null;
+    layer.img.removeAttribute('src');
+    layer.img.style.display = 'none';
+    layer.vid.onloadeddata = null;
+    layer.vid.onerror = null;
+    layer.vid.pause();
+    layer.vid.removeAttribute('src');
+    layer.vid.load();
+    layer.vid.style.display = 'none';
+  }
+
+  function traceOrganicRing(ctx, cx, cy, r, amp, phase, lobesA, lobesB) {
+    const steps = 96;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const theta = (i / steps) * Math.PI * 2;
+      const rr = r
+        + Math.sin(theta * lobesA + phase) * amp
+        + Math.cos(theta * lobesB - phase * 1.35) * (amp * 0.55);
+      const px = cx + Math.cos(theta) * rr;
+      const py = cy + Math.sin(theta) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function drawWaveWake(ctx, cw, ch, scale, rScreenPx, totalProgress, phase) {
+    ctx.clearRect(0, 0, cw, ch);
+    const env = Math.pow(Math.max(0, Math.sin(Math.min(1, totalProgress) * Math.PI)), 0.65);
+    if (env <= 0.005) return;
+
+    const cx = cw * 0.5;
+    const cy = ch * 0.5;
+    const rFront = rScreenPx * scale;
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // 1. Wide soft mist halo covering the clip-path frontier (zero 4K GPU mask bloat!)
+    if (rFront > 8 * scale) {
+      traceOrganicRing(ctx, cx, cy, rFront, 6.5 * scale, phase, 6, 11);
+      ctx.strokeStyle = hexToRgba(currentAccent, 0.16 * env);
+      ctx.lineWidth = 68 * scale;
+      ctx.stroke();
+
+      traceOrganicRing(ctx, cx, cy, rFront, 6.5 * scale, phase, 6, 11);
+      ctx.strokeStyle = hexToRgba(currentAccentPastel, 0.14 * env);
+      ctx.lineWidth = 24 * scale;
+      ctx.stroke();
+
+      // 2. Primary luminous thin water crest
+      traceOrganicRing(ctx, cx, cy, rFront, 6.5 * scale, phase, 6, 11);
+      ctx.strokeStyle = hexToRgba(currentAccentPastel, 0.50 * env);
+      ctx.lineWidth = 2.2 * scale;
+      ctx.stroke();
+    }
+
+    // 3. Trailing secondary water-wake ripples (flat alpha strokes, zero shadowBlur!)
+    const rTrail1 = rFront - 46 * scale;
+    if (rTrail1 > 6 * scale) {
+      traceOrganicRing(ctx, cx, cy, rTrail1, 5.0 * scale, phase * 0.85 + 1.1, 5, 9);
+      ctx.strokeStyle = hexToRgba(currentAccent2, 0.28 * env);
+      ctx.lineWidth = 1.6 * scale;
+      ctx.stroke();
+    }
+
+    const rTrail2 = rFront - 94 * scale;
+    if (rTrail2 > 6 * scale) {
+      traceOrganicRing(ctx, cx, cy, rTrail2, 3.8 * scale, phase * 0.72 + 2.4, 7, 13);
+      ctx.strokeStyle = hexToRgba(currentAccent, 0.16 * env);
+      ctx.lineWidth = 1.2 * scale;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function cancelActiveWaveTransition() {
+    if (rippleRafId) {
+      cancelAnimationFrame(rippleRafId);
+      rippleRafId = 0;
+    }
+    if (activeTransitionCleanup) {
+      const fn = activeTransitionCleanup;
+      activeTransitionCleanup = null;
+      fn();
+    } else {
+      rippleCanvas.style.display = 'none';
+      rippleCtx.clearRect(0, 0, rippleCanvas.width, rippleCanvas.height);
+    }
+  }
+
+  function startWaveTransition(prev, next, toObsidian, token) {
+    cancelActiveWaveTransition();
+
+    const { cw, ch, scale } = prepareRippleCanvas();
+    const maxScreenR = Math.hypot((window.innerWidth || 1920) * 0.5, (window.innerHeight || 1080) * 0.5);
+    const feather = Math.max(85, Math.min(165, Math.round(maxScreenR * 0.16)));
+    const REVEAL_MS = 1450;
+    const TAIL_MS = 260;
+    const TOTAL_MS = REVEAL_MS + TAIL_MS;
+    const startTs = performance.now();
+
+    rippleCanvas.style.display = 'block';
+
+    if (toObsidian) {
+      prev.wrap.style.zIndex = '4';
+      prev.wrap.style.willChange = 'opacity';
+      prev.wrap.classList.remove('hidden');
+      next.wrap.classList.add('hidden');
+      releaseLayerMedia(next);
+    } else {
+      prev.wrap.style.zIndex = '2';
+      next.wrap.style.zIndex = '4';
+      next.wrap.style.willChange = 'clip-path, transform';
+      next.wrap.classList.remove('hidden');
+    }
+
+    const finalize = () => {
+      rippleRafId = 0;
+      activeTransitionCleanup = null;
+      clearLayerEffects(prev);
+      clearLayerEffects(next);
+      rippleCtx.clearRect(0, 0, cw, ch);
+      rippleCanvas.style.display = 'none';
+
+      prev.wrap.classList.add('hidden');
+      releaseLayerMedia(prev);
+      if (toObsidian) {
+        next.wrap.classList.add('hidden');
+        releaseLayerMedia(next);
+      } else {
+        next.wrap.style.zIndex = '2';
+      }
+    };
+
+    activeTransitionCleanup = () => {
+      clearLayerEffects(prev);
+      clearLayerEffects(next);
+      rippleCtx.clearRect(0, 0, cw, ch);
+      rippleCanvas.style.display = 'none';
+    };
+
+    const stepFrame = (now) => {
+      if (token !== transitionToken) return;
+      const elapsed = Math.max(0, now - startTs);
+      const p = Math.min(1, elapsed / REVEAL_MS);
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+      const r = eased * (maxScreenR + feather * 0.4);
+
+      if (toObsidian) {
+        prev.wrap.style.opacity = String(Math.max(0, 1 - eased).toFixed(3));
+      } else {
+        next.wrap.style.clipPath = `circle(${r.toFixed(1)}px at 50% 50%)`;
+        const sc = 1 + (1 - eased) * 0.028;
+        next.wrap.style.transform = `scale(${sc.toFixed(4)})`;
+      }
+
+      drawWaveWake(rippleCtx, cw, ch, scale, r, Math.min(1, elapsed / TOTAL_MS), elapsed * 0.0024);
+
+      if (elapsed >= TOTAL_MS) {
+        finalize();
+        return;
+      }
+      rippleRafId = requestAnimationFrame(stepFrame);
+    };
+
+    stepFrame(startTs);
+  }
+
+  function switchBackground(bgUrl, isVideo, animate) {
+    const cleanUrl = bgUrl || null;
+    const cleanIsVid = !!isVideo && !!cleanUrl;
+
+    if (cleanUrl === currentBgUrl && cleanIsVid === currentIsVideo) {
+      syncThemeFromActiveLayer();
+      return;
+    }
+
+    const token = ++transitionToken;
+    cancelActiveWaveTransition();
+
+    const prev = layers[activeLayerIdx];
+    const nextIdx = 1 - activeLayerIdx;
+    const next = layers[nextIdx];
+    const hadVisibleBg = !!currentBgUrl;
+
+    if (!cleanUrl) {
+      currentBgUrl = null;
+      currentIsVideo = false;
+      applyThemePalette(OBSIDIAN_PALETTE);
+      if (animate && hadVisibleBg) {
+        startWaveTransition(prev, next, true, token);
+      } else {
+        clearLayerEffects(prev);
+        clearLayerEffects(next);
+        prev.wrap.classList.add('hidden');
+        releaseLayerMedia(prev);
+        next.wrap.classList.add('hidden');
+        releaseLayerMedia(next);
+      }
+      return;
+    }
+
+    const finishSwap = () => {
+      if (token !== transitionToken) return;
+      activeLayerIdx = nextIdx;
+      currentBgUrl = cleanUrl;
+      currentIsVideo = cleanIsVid;
+
+      if (state.dynamicThemeEnabled) {
+        const pal = extractPaletteFromSource(cleanIsVid ? next.vid : next.img);
+        if (pal) applyThemePalette(pal);
+      } else {
+        applyThemePalette(OBSIDIAN_PALETTE);
+      }
+
+      if (animate) {
+        startWaveTransition(prev, next, false, token);
+      } else {
+        clearLayerEffects(prev);
+        clearLayerEffects(next);
+        next.wrap.style.zIndex = '2';
+        next.wrap.classList.remove('hidden');
+        prev.wrap.classList.add('hidden');
+        releaseLayerMedia(prev);
+      }
+    };
+
+    if (cleanIsVid) {
+      next.img.style.display = 'none';
+      next.vid.style.display = 'block';
+      const onReady = () => {
+        if (token !== transitionToken) return;
+        if (!isPaused) next.vid.play().catch(() => {});
+        finishSwap();
+      };
+      next.vid.onloadeddata = onReady;
+      next.vid.onerror = () => {
+        if (token === transitionToken) applyThemePalette(OBSIDIAN_PALETTE);
+      };
+      next.vid.src = cleanUrl;
+      next.vid.load();
+    } else {
+      next.vid.pause();
+      next.vid.style.display = 'none';
+      next.img.style.display = 'block';
+      next.img.onload = finishSwap;
+      next.img.onerror = () => {
+        if (token === transitionToken) applyThemePalette(OBSIDIAN_PALETTE);
+      };
+      next.img.src = cleanUrl;
+      if (next.img.complete && next.img.naturalWidth > 0) {
+        finishSwap();
+      }
+    }
+  }
+
+  function applyWidgetVisibilityAndStyle() {
+    const st = (state.clockStyle || 'video').toLowerCase();
+    wClock.classList.toggle('style-video', st === 'video');
+    wClock.classList.toggle('style-clean', st === 'clean');
+    wClock.classList.toggle('style-outlined', st === 'outlined');
+
+    const root = document.documentElement.style;
+    root.setProperty('--clock-opacity', String(Math.max(0.20, Math.min(1.0, state.clockOpacity ?? 0.68)).toFixed(2)));
+    root.setProperty('--clock-scale', String(Math.max(0.60, Math.min(1.50, state.clockScale ?? 1.0)).toFixed(2)));
+
+    layoutResponsiveOverlay();
+
+    const dim = Math.max(0, Math.min(0.70, state.dim ?? 0.14));
+    bgDim.style.background = `rgba(8, 10, 18, ${dim.toFixed(2)})`;
+
+    if (state.showClock) updateClockText();
+    if (state.showVisualizer) drawVisualizer();
+    syncLoopState();
+  }
+
+  // --- Clock Tick (1s interval, independent of RAF!) ---
+  const VN_DAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  const clockHmEl = document.getElementById('clock-hm');
+  const clockSEl = document.getElementById('clock-s');
+  const clockDateEl = document.getElementById('clock-date');
+  const vclkHhEl = document.getElementById('vclk-hh');
+  const vclkMmEl = document.getElementById('vclk-mm');
+  const vclkColonEl = document.getElementById('vclk-colon');
+  const vclkMetaEl = document.getElementById('vclk-meta');
+  let lastClockHm = '', lastClockS = '', lastClockDate = '';
+
+  function updateClockText() {
+    if (!state.showClock) return;
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const hm = `${hh}:${mm}`;
+    const secNum = d.getSeconds();
+    const ss = String(secNum).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const ds = `${VN_DAYS[d.getDay()]}, ${dd}/${mo}/${d.getFullYear()}`;
+    if (hm !== lastClockHm) {
+      lastClockHm = hm;
+      clockHmEl.textContent = hm;
+      vclkHhEl.textContent = hh;
+      vclkMmEl.textContent = mm;
+    }
+    if (ss !== lastClockS) {
+      lastClockS = ss;
+      clockSEl.textContent = ss;
+      vclkMetaEl.textContent = `${VN_DAYS[d.getDay()]} • ${dd}/${mo} • ${hm}:${ss}`;
+      if (state.clockStyle === 'video') vclkColonEl.style.opacity = (secNum % 2 === 0) ? '1' : '0.48';
+    }
+    if (ds !== lastClockDate) {
+      lastClockDate = ds;
+      clockDateEl.textContent = ds;
+    }
+  }
+  updateClockText();
+  setInterval(() => { if (!isPaused) updateClockText(); }, 1000);
+
+  // --- 60 FPS Canvas Audio Visualizer (True FFT + Gravity Peak Caps + Zero-CPU Idle Sleep) ---
+  function sampleBand(arr, normPos) {
+    const f = Math.max(0, Math.min(BAND_COUNT - 1, normPos * (BAND_COUNT - 1)));
+    const i0 = Math.floor(f);
+    const i1 = Math.min(BAND_COUNT - 1, i0 + 1);
+    const t = f - i0;
+    // Smoothstep interpolation avoids flat linear ramps
+    const s = t * t * (3 - 2 * t);
+    return arr[i0] * (1 - s) + arr[i1] * s;
+  }
+
+  function addRoundedBarSubpath(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    vizCtx.moveTo(x + rr, y);
+    vizCtx.lineTo(x + w - rr, y);
+    vizCtx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    vizCtx.lineTo(x + w, y + h - rr);
+    vizCtx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    vizCtx.lineTo(x + rr, y + h);
+    vizCtx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    vizCtx.lineTo(x, y + rr);
+    vizCtx.quadraticCurveTo(x, y, x + rr, y);
+    vizCtx.closePath();
+  }
+
+  function drawIdleBaseline(w, h) {
+    const y = h - 3;
+    if (!cachedIdleGrad) {
+      cachedIdleGrad = vizCtx.createLinearGradient(0, 0, w, 0);
+      cachedIdleGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      cachedIdleGrad.addColorStop(0.18, hexToRgba(currentAccent, 0.24));
+      cachedIdleGrad.addColorStop(0.5, hexToRgba(currentAccent2, 0.32));
+      cachedIdleGrad.addColorStop(0.82, hexToRgba(currentAccent, 0.24));
+      cachedIdleGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    }
+    vizCtx.fillStyle = cachedIdleGrad;
+    vizCtx.fillRect(0, y, w, 2);
+  }
+
+  function drawMirrorBars(w, h) {
+    const maxBarH = h - 10;
+    const baseY = h - 2;
+    const half = Math.max(24, Math.min(54, Math.round(w / 18)));
+    const total = half * 2;
+    const gap = Math.max(2, Math.min(4, Math.floor(w / 180)));
+    const barW = Math.max(2, (w - gap * (total - 1)) / total);
+    const step = barW + gap;
+    const startX = (w - (total * barW + (total - 1) * gap)) * 0.5;
+
+    if (!cachedMirrorGrad) {
+      cachedMirrorGrad = vizCtx.createLinearGradient(0, baseY - maxBarH, 0, baseY);
+      cachedMirrorGrad.addColorStop(0, currentAccentPastel);
+      cachedMirrorGrad.addColorStop(0.28, currentAccent);
+      cachedMirrorGrad.addColorStop(0.75, currentAccent2);
+      cachedMirrorGrad.addColorStop(1, hexToRgba(currentAccent2, 0.38));
+    }
+
+    let bLen = 0;
+    let cLen = 0;
+    for (let d = 0; d < half; d++) {
+      const u = d / (half - 1);
+      const taper = 1 - Math.pow(u, 2.2) * 0.22;
+      const val = Math.min(1, sampleBand(displayVals, u) * taper);
+      const pk = Math.min(1, sampleBand(peakVals, u) * taper);
+      const bh = Math.max(0, val * maxBarH);
+      const lx = startX + (half - 1 - d) * step;
+      const rx = startX + (half + d) * step;
+      barBuf[bLen++] = lx;
+      barBuf[bLen++] = rx;
+      if (bh > 1.5) {
+        barBuf[bLen++] = baseY - bh;
+        barBuf[bLen++] = bh;
+      } else {
+        barBuf[bLen++] = baseY - 2;
+        barBuf[bLen++] = 2;
+      }
+      if (pk > 0.04) {
+        capBuf[cLen++] = lx;
+        capBuf[cLen++] = rx;
+        capBuf[cLen++] = Math.max(1, baseY - pk * maxBarH - 3.5);
+      }
+    }
+
+    // Pass 1: batched soft glow halo (zero GPU shadowBlur!)
+    vizCtx.fillStyle = cachedGlowFill || hexToRgba(currentAccent, 0.22);
+    vizCtx.beginPath();
+    for (let i = 0; i < bLen; i += 4) {
+      const lx = barBuf[i], rx = barBuf[i + 1], y = barBuf[i + 2], bh = barBuf[i + 3];
+      if (bh > 3) {
+        addRoundedBarSubpath(lx - 1.5, y - 1.5, barW + 3, bh + 1.5, (barW + 3) * 0.5);
+        addRoundedBarSubpath(rx - 1.5, y - 1.5, barW + 3, bh + 1.5, (barW + 3) * 0.5);
+      }
+    }
+    vizCtx.fill();
+
+    // Pass 2: batched bright main bars
+    vizCtx.fillStyle = cachedMirrorGrad;
+    vizCtx.beginPath();
+    for (let i = 0; i < bLen; i += 4) {
+      const lx = barBuf[i], rx = barBuf[i + 1], y = barBuf[i + 2], bh = barBuf[i + 3];
+      const r = bh > 2 ? barW * 0.5 : 1;
+      addRoundedBarSubpath(lx, y, barW, bh, r);
+      addRoundedBarSubpath(rx, y, barW, bh, r);
+    }
+    vizCtx.fill();
+
+    // Pass 3: batched floating peak caps
+    if (cLen > 0) {
+      vizCtx.fillStyle = cachedPeakFill;
+      vizCtx.beginPath();
+      for (let i = 0; i < cLen; i += 3) {
+        const lx = capBuf[i], rx = capBuf[i + 1], cy = capBuf[i + 2];
+        addRoundedBarSubpath(lx, cy, barW, 2.4, 1.2);
+        addRoundedBarSubpath(rx, cy, barW, 2.4, 1.2);
+      }
+      vizCtx.fill();
+    }
+  }
+
+  function drawLinearBars(w, h) {
+    const maxBarH = h - 10;
+    const baseY = h - 2;
+    const count = Math.max(32, Math.min(72, Math.round(w / 14)));
+    const gap = Math.max(2, Math.min(4, Math.floor(w / 145)));
+    const barW = Math.max(2, (w - gap * (count - 1)) / count);
+    const step = barW + gap;
+    const startX = (w - (count * barW + (count - 1) * gap)) * 0.5;
+
+    if (!cachedBarsGrad) {
+      cachedBarsGrad = vizCtx.createLinearGradient(0, 0, w, 0);
+      cachedBarsGrad.addColorStop(0, currentAccent);
+      cachedBarsGrad.addColorStop(0.55, currentAccent2);
+      cachedBarsGrad.addColorStop(1, currentAccentPastel);
+    }
+
+    let bLen = 0;
+    let cLen = 0;
+    for (let i = 0; i < count; i++) {
+      const u = count > 1 ? i / (count - 1) : 0;
+      const x = startX + i * step;
+      const val = sampleBand(displayVals, u);
+      const pk = sampleBand(peakVals, u);
+      const bh = val * maxBarH;
+      barBuf[bLen++] = x;
+      if (bh > 1.5) {
+        barBuf[bLen++] = baseY - bh;
+        barBuf[bLen++] = bh;
+      } else {
+        barBuf[bLen++] = baseY - 2;
+        barBuf[bLen++] = 2;
+      }
+      if (pk > 0.04) {
+        capBuf[cLen++] = x;
+        capBuf[cLen++] = Math.max(1, baseY - pk * maxBarH - 3.5);
+      }
+    }
+
+    // Pass 1: batched soft glow halo
+    vizCtx.fillStyle = cachedGlowFill || hexToRgba(currentAccent, 0.22);
+    vizCtx.beginPath();
+    for (let i = 0; i < bLen; i += 3) {
+      const x = barBuf[i], y = barBuf[i + 1], bh = barBuf[i + 2];
+      if (bh > 3) addRoundedBarSubpath(x - 1.5, y - 1.5, barW + 3, bh + 1.5, (barW + 3) * 0.5);
+    }
+    vizCtx.fill();
+
+    // Pass 2: batched crisp bars
+    vizCtx.fillStyle = cachedBarsGrad;
+    vizCtx.beginPath();
+    for (let i = 0; i < bLen; i += 3) {
+      const x = barBuf[i], y = barBuf[i + 1], bh = barBuf[i + 2];
+      addRoundedBarSubpath(x, y, barW, bh, bh > 2 ? barW * 0.5 : 1);
+    }
+    vizCtx.fill();
+
+    // Pass 3: batched peak caps
+    if (cLen > 0) {
+      vizCtx.fillStyle = cachedPeakFill;
+      vizCtx.beginPath();
+      for (let i = 0; i < cLen; i += 2) {
+        addRoundedBarSubpath(capBuf[i], capBuf[i + 1], barW, 2.4, 1.2);
+      }
+      vizCtx.fill();
+    }
+  }
+
+  function fillSymmetricWavePoints(arr, w, h, ampScale) {
+    const baseY = h - 3;
+    const maxH = (h - 12) * ampScale;
+    const half = Math.max(24, Math.min(48, Math.round(w / 22)));
+    const totalPts = Math.min(MAX_WAVE_PTS, half * 2 + 1);
+    for (let i = 0; i < totalPts; i++) {
+      const x = (i / (totalPts - 1)) * w;
+      const dist = Math.abs(i - half) / half;
+      const windowEnv = 1 - Math.pow(dist, 2.4) * 0.82;
+      const val = sampleBand(arr, dist) * windowEnv;
+      wavePtsX[i] = x;
+      wavePtsY[i] = baseY - Math.max(0, val * maxH);
+    }
+    return totalPts;
+  }
+
+  function traceSmoothCurve(count) {
+    if (count < 2) return;
+    vizCtx.moveTo(wavePtsX[0], wavePtsY[0]);
+    for (let i = 1; i < count - 1; i++) {
+      const mx = (wavePtsX[i] + wavePtsX[i + 1]) * 0.5;
+      const my = (wavePtsY[i] + wavePtsY[i + 1]) * 0.5;
+      vizCtx.quadraticCurveTo(wavePtsX[i], wavePtsY[i], mx, my);
+    }
+    vizCtx.lineTo(wavePtsX[count - 1], wavePtsY[count - 1]);
+  }
+
+  function drawSmoothWave(w, h) {
+    const baseY = h - 3;
+
+    if (!cachedWaveBackGrad) {
+      cachedWaveBackGrad = vizCtx.createLinearGradient(0, 8, 0, baseY);
+      cachedWaveBackGrad.addColorStop(0, hexToRgba(currentAccent2, 0.42));
+      cachedWaveBackGrad.addColorStop(1, hexToRgba(currentAccent2, 0.03));
+    }
+    if (!cachedWaveFrontGrad) {
+      cachedWaveFrontGrad = vizCtx.createLinearGradient(0, 6, 0, baseY);
+      cachedWaveFrontGrad.addColorStop(0, hexToRgba(currentAccent, 0.72));
+      cachedWaveFrontGrad.addColorStop(0.55, hexToRgba(currentAccent2, 0.34));
+      cachedWaveFrontGrad.addColorStop(1, hexToRgba(currentAccent, 0.04));
+    }
+
+    // Back trailing ambient wave
+    const backCount = fillSymmetricWavePoints(waveLagVals, w, h, 0.92);
+    vizCtx.save();
+    vizCtx.beginPath();
+    traceSmoothCurve(backCount);
+    vizCtx.lineTo(w, baseY);
+    vizCtx.lineTo(0, baseY);
+    vizCtx.closePath();
+    vizCtx.fillStyle = cachedWaveBackGrad;
+    vizCtx.fill();
+
+    // Front vibrant wave
+    const frontCount = fillSymmetricWavePoints(displayVals, w, h, 1.0);
+    vizCtx.beginPath();
+    traceSmoothCurve(frontCount);
+    vizCtx.lineTo(w, baseY);
+    vizCtx.lineTo(0, baseY);
+    vizCtx.closePath();
+    vizCtx.fillStyle = cachedWaveFrontGrad;
+    vizCtx.fill();
+
+    // Glowing crest stroke (2-pass flat stroke, zero GPU shadowBlur!)
+    vizCtx.beginPath();
+    traceSmoothCurve(frontCount);
+    vizCtx.strokeStyle = cachedWaveGlowStroke || hexToRgba(currentAccent, 0.26);
+    vizCtx.lineWidth = 6.0;
+    vizCtx.stroke();
+
+    vizCtx.beginPath();
+    traceSmoothCurve(frontCount);
+    vizCtx.strokeStyle = currentAccentPastel;
+    vizCtx.lineWidth = 2.0;
+    vizCtx.stroke();
+    vizCtx.restore();
+  }
+
+  function drawVisualizer() {
+    const w = vizCssW;
+    const h = vizCssH;
+    vizCtx.clearRect(0, 0, w, h);
+
+    let maxAny = 0;
+    for (let i = 0; i < BAND_COUNT; i++) {
+      if (displayVals[i] > maxAny) maxAny = displayVals[i];
+      if (peakVals[i] > maxAny) maxAny = peakVals[i];
+      if (waveLagVals[i] > maxAny) maxAny = waveLagVals[i];
+    }
+
+    if (maxAny <= 0.002) {
+      drawIdleBaseline(w, h);
+      return;
+    }
+
+    const mode = state.visualizerStyle || 'mirror';
+    if (mode === 'bars') drawLinearBars(w, h);
+    else if (mode === 'wave') drawSmoothWave(w, h);
+    else drawMirrorBars(w, h);
+  }
+
+  function syncLoopState() {
+    const hasRecentAudio = (performance.now() - lastSpectrumUtc) < 450;
+    let hasResidual = false;
+    if (!hasRecentAudio) {
+      for (let i = 0; i < BAND_COUNT; i++) {
+        if (displayVals[i] > 0.002 || peakVals[i] > 0.002 || waveLagVals[i] > 0.002) {
+          hasResidual = true;
+          break;
+        }
+      }
+    }
+    const shouldRun = !isPaused && state.showVisualizer && (hasRecentAudio || hasResidual);
+    if (shouldRun && !rafId) {
+      lastTickMs = performance.now();
+      rafId = requestAnimationFrame(tick);
+    } else if (!shouldRun && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function tick(now) {
+    rafId = 0;
+    if (isPaused || !state.showVisualizer) return;
+
+    const maxFps = state.isPrimary
+      ? Math.min(60, Math.max(24, state.fps || 30))
+      : Math.min(30, Math.max(24, state.fps || 30));
+    const minInterval = 1000 / maxFps;
+    if (now - lastTickMs < minInterval - 1) {
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTickMs) / 1000));
+    lastTickMs = now;
+
+    const hasAudio = (now - lastSpectrumUtc) < 450;
+    const attackK = 1 - Math.exp(-26 * dt);
+    const releaseK = 1 - Math.exp(-9.5 * dt);
+    const lagK = 1 - Math.exp(-6.2 * dt);
+
+    let maxAny = 0;
+    for (let i = 0; i < BAND_COUNT; i++) {
+      const target = hasAudio ? targetSpectrum[i] : 0;
+      const cur = displayVals[i];
+      let next = cur + (target - cur) * (target > cur ? attackK : releaseK);
+      if (next < 0.002) next = 0;
+      displayVals[i] = next;
+
+      let lag = waveLagVals[i] + (next - waveLagVals[i]) * lagK;
+      if (lag < 0.002) lag = 0;
+      waveLagVals[i] = lag;
+
+      if (next >= peakVals[i]) {
+        peakVals[i] = next;
+        peakVel[i] = 0;
+      } else {
+        peakVel[i] += 2.6 * dt;
+        const np = Math.max(next, peakVals[i] - peakVel[i] * dt);
+        peakVals[i] = np < 0.002 ? 0 : np;
+      }
+
+      if (next > maxAny) maxAny = next;
+      if (peakVals[i] > maxAny) maxAny = peakVals[i];
+      if (lag > maxAny) maxAny = lag;
+    }
+
+    drawVisualizer();
+
+    if (hasAudio || maxAny > 0.002) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      // Settled cleanly to silence: sleep at 0% CPU until next audio packet arrives
+      drawVisualizer();
+    }
+  }
+
+  // --- Host Bridge API ---
+  window.wallpaperApi = {
+    applyState(data) {
+      if (typeof data.fps === 'number') state.fps = data.fps;
+      if (typeof data.dim === 'number') state.dim = data.dim;
+      if (typeof data.isPrimary === 'boolean') state.isPrimary = data.isPrimary;
+      if (typeof data.showClock === 'boolean') state.showClock = data.showClock;
+      if (typeof data.reserveClockSpace === 'boolean') state.reserveClockSpace = data.reserveClockSpace;
+      if (typeof data.clockStyle === 'string') {
+        const cs = data.clockStyle.toLowerCase();
+        state.clockStyle = (cs === 'clean' || cs === 'outlined') ? cs : 'video';
+      }
+      if (typeof data.clockOpacity === 'number') state.clockOpacity = data.clockOpacity;
+      if (typeof data.clockScale === 'number') state.clockScale = data.clockScale;
+      if (typeof data.showSchedule === 'boolean') state.showSchedule = data.showSchedule;
+      if (typeof data.showVisualizer === 'boolean') state.showVisualizer = data.showVisualizer;
+      if (typeof data.visualizerStyle === 'string') {
+        const vs = data.visualizerStyle.toLowerCase();
+        state.visualizerStyle = (vs === 'bars' || vs === 'wave') ? vs : 'mirror';
+      }
+      if (typeof data.hasIconDock === 'boolean') state.hasIconDock = data.hasIconDock;
+      if (typeof data.monitorWidthPx === 'number') state.monitorWidthPx = data.monitorWidthPx;
+      if (typeof data.monitorHeightPx === 'number') state.monitorHeightPx = data.monitorHeightPx;
+      if (typeof data.workLeftPx === 'number') state.workLeftPx = data.workLeftPx;
+      if (typeof data.workTopPx === 'number') state.workTopPx = data.workTopPx;
+      if (typeof data.workRightInsetPx === 'number') state.workRightInsetPx = data.workRightInsetPx;
+      if (typeof data.workBottomInsetPx === 'number') state.workBottomInsetPx = data.workBottomInsetPx;
+      if (typeof data.workWidthPx === 'number') state.workWidthPx = data.workWidthPx;
+      if (typeof data.workHeightPx === 'number') state.workHeightPx = data.workHeightPx;
+      if (typeof data.dockWidthPx === 'number') state.dockWidthPx = data.dockWidthPx;
+      if (typeof data.dockCenterOffsetXPx === 'number') state.dockCenterOffsetXPx = data.dockCenterOffsetXPx;
+      if (typeof data.dockTopFromBottomPx === 'number') state.dockTopFromBottomPx = data.dockTopFromBottomPx;
+      if (typeof data.dynamicThemeEnabled === 'boolean') state.dynamicThemeEnabled = data.dynamicThemeEnabled;
+
+      applyWidgetVisibilityAndStyle();
+      switchBackground(data.bgUrl || null, !!data.isVideo, !!data.animate);
+    },
+    setPaused(paused) {
+      isPaused = !!paused;
+      const layer = layers[activeLayerIdx];
+      if (isPaused) {
+        if (currentIsVideo) layer.vid.pause();
+      } else {
+        if (currentIsVideo && currentBgUrl) layer.vid.play().catch(() => {});
+        updateClockText();
+      }
+      syncLoopState();
+    },
+    desktopClick(nx, ny) {
+      if (isPaused) return;
+      const px = nx * window.innerWidth;
+      const py = ny * window.innerHeight;
+
+      // 1. Clickable schedule completion checkboxes take priority
+      if (state.showSchedule) {
+        const rows = document.querySelectorAll('#w-sched-list .sched-row[data-sched-id]');
+        for (const row of rows) {
+          const r = row.getBoundingClientRect();
+          if (px >= r.left - 4 && px <= r.right + 4 && py >= r.top - 2 && py <= r.bottom + 2) {
+            const id = row.dataset.schedId;
+            if (id) {
+              row.classList.toggle('done');
+              post({ type: 'toggleScheduleDone', id });
+              return;
+            }
+          }
+        }
+      }
+
+      // 2. Otherwise single-click empty desktop -> pop up floating Wallpaper Carousel!
+      post({ type: 'openCarouselFromDesktop' });
+    },
+    updateWidgets(data) {
+      const prevSchedEn = widgetScheduleEnabled;
+      const prevWaterEn = widgetWaterEnabled;
+      widgetScheduleEnabled = data.scheduleEnabled !== false;
+      widgetWaterEnabled = data.waterEnabled !== false;
+
+      const titleEl = wSchedule.querySelector('.w-title');
+      const wp = document.getElementById('w-water-pill');
+      const listEl = document.getElementById('w-sched-list');
+
+      if (titleEl) titleEl.style.display = widgetScheduleEnabled ? 'flex' : 'none';
+      if (wp) {
+        wp.style.display = widgetWaterEnabled ? 'block' : 'none';
+        wp.textContent = `💧 ${data.waterText || ''}`;
+      }
+      if (listEl) {
+        listEl.style.display = widgetScheduleEnabled ? 'block' : 'none';
+        const scheds = widgetScheduleEnabled ? (data.schedules || []) : [];
+        let schedSig = widgetScheduleEnabled ? '1:' : '0:';
+        for (let i = 0; i < scheds.length; i++) {
+          const s = scheds[i];
+          schedSig += `${s.id || ''}|${s.time}|${s.title}|${s.done ? 1 : 0};`;
+        }
+        if (schedSig !== lastSchedSig) {
+          lastSchedSig = schedSig;
+          listEl.innerHTML = '';
+          if (widgetScheduleEnabled) {
+            if (scheds.length === 0) {
+              const empty = document.createElement('div');
+              empty.className = 'sched-row';
+              empty.style.color = '#a8b4d2';
+              empty.textContent = 'Không có lịch nhắc nào đang bật';
+              listEl.appendChild(empty);
+            } else {
+              for (const s of scheds) {
+                const row = document.createElement('div');
+                row.className = 'sched-row' + (s.done ? ' done' : '');
+                row.dataset.schedId = s.id || '';
+
+                const tm = document.createElement('span');
+                tm.className = 'sched-time';
+                tm.textContent = s.time;
+                const tt = document.createElement('span');
+                tt.className = 'sched-text';
+                tt.textContent = s.title;
+
+                const chk = document.createElement('span');
+                chk.className = 'sched-check';
+                chk.textContent = '✓';
+
+                row.appendChild(tm);
+                row.appendChild(tt);
+                row.appendChild(chk);
+                listEl.appendChild(row);
+              }
+            }
+          }
+        }
+      }
+      if (widgetScheduleEnabled !== prevSchedEn || widgetWaterEnabled !== prevWaterEn) {
+        layoutResponsiveOverlay();
+      }
+    },
+    setSpectrum(arr) {
+      if (!Array.isArray(arr) || arr.length === 0) return;
+      let maxV = 0;
+      const srcLen = arr.length;
+      for (let i = 0; i < BAND_COUNT; i++) {
+        const v = i < srcLen ? arr[i] : 0;
+        const clamped = v > 0 ? (v > 1 ? 1 : v) : 0;
+        targetSpectrum[i] = clamped;
+        if (clamped > maxV) maxV = clamped;
+      }
+      if (maxV > 0.001) {
+        lastSpectrumUtc = performance.now();
+        if (!rafId && !isPaused && state.showVisualizer) syncLoopState();
+      }
+    }
+  };
+
+  function parseCompactSpectrum(msg) {
+    const len = msg.length;
+    if (len <= 2) return;
+    let band = 0;
+    let val = 0;
+    let hasDigit = false;
+    let maxV = 0;
+    for (let i = 2; i <= len && band < BAND_COUNT; i++) {
+      const ch = i < len ? msg.charCodeAt(i) : 44; // ',' sentinel
+      if (ch >= 48 && ch <= 57) {
+        val = val * 10 + (ch - 48);
+        hasDigit = true;
+      } else if (ch === 44) {
+        const nv = hasDigit ? (val > 100 ? 1 : val * 0.01) : 0;
+        targetSpectrum[band++] = nv;
+        if (nv > maxV) maxV = nv;
+        val = 0;
+        hasDigit = false;
+      }
+    }
+    while (band < BAND_COUNT) targetSpectrum[band++] = 0;
+    if (maxV > 0.001) {
+      lastSpectrumUtc = performance.now();
+      if (!rafId && !isPaused && state.showVisualizer) syncLoopState();
+    }
+  }
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', (e) => {
+      const msg = e.data;
+      if (typeof msg === 'string' && msg.length > 2 && msg.charCodeAt(0) === 83 && msg.charCodeAt(1) === 58) {
+        parseCompactSpectrum(msg);
+      }
+    });
+  }
+
+  post({ type: 'wallpaperReady' });
+})();
+</script>
+</body>
+</html>

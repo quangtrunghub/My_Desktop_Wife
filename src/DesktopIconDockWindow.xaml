@@ -1,0 +1,199 @@
+<Window x:Class="MyDesktopWife.DesktopIconDockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MyDesktopWifeIconDock"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="False"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        Width="860"
+        Height="60"
+        UseLayoutRounding="True"
+        PreviewMouseWheel="Dock_PreviewMouseWheel"
+        PreviewKeyDown="Dock_PreviewKeyDown">
+
+    <Window.Resources>
+        <Style x:Key="DockArrowButton" TargetType="Button">
+            <Setter Property="Width" Value="18"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#CCDCE4F9"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#38FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DockIconTile" TargetType="Border">
+            <Setter Property="Width" Value="48"/>
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="Margin" Value="2,1"/>
+            <Setter Property="Padding" Value="2,3,2,1"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1.2"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#30FFFFFF"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ThemeAccentSoftBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ThemeAccentSoftBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+                    <Setter Property="Opacity" Value="0.92"/>
+                    <Setter Property="RenderTransform">
+                        <Setter.Value>
+                            <ScaleTransform ScaleX="1.08" ScaleY="1.08"/>
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <!-- Ultra-compact borderless translucent dock floating above Taskbar -->
+    <Border x:Name="DockRoot"
+            Margin="4,2"
+            CornerRadius="14"
+            Background="#7A101424"
+            BorderThickness="0"
+            Padding="5,2,5,2"
+            PreviewMouseMove="Dock_PreviewMouseMove"
+            PreviewMouseLeftButtonUp="Dock_PreviewMouseLeftButtonUp"
+            LostMouseCapture="Dock_LostMouseCapture">
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="🎠 Chọn Hình Nền (Carousel)" Click="IconMenuCarousel_Click"/>
+                <MenuItem Header="📌 Bật / Tắt Đồng hồ luôn nổi (Màn chính)" Click="IconMenuClockTopMost_Click"/>
+                <MenuItem Header="📅 Bật / Tắt Nhắc lịch trình" Click="IconMenuToggleSchedule_Click"/>
+                <MenuItem Header="💧 Bật / Tắt Nhắc uống nước" Click="IconMenuToggleWater_Click"/>
+                <MenuItem Header="🎵 Kiểu sóng nhạc">
+                    <MenuItem Header="🦋 Đối xứng từ giữa" Tag="mirror" Click="IconMenuVizStyle_Click"/>
+                    <MenuItem Header="📊 Cava chuẩn (Trái → Phải)" Tag="bars" Click="IconMenuVizStyle_Click"/>
+                    <MenuItem Header="🌊 Sóng cong mượt (Lofi Wave)" Tag="wave" Click="IconMenuVizStyle_Click"/>
+                </MenuItem>
+                <Separator/>
+                <MenuItem Header="🔄 Làm mới danh sách icon" Click="IconMenuRefresh_Click"/>
+                <MenuItem Header="⚙️ Lịch trình &amp; Cài đặt" Click="IconMenuSettings_Click"/>
+            </ContextMenu>
+        </Border.ContextMenu>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="5"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="LeftArrowBtn"
+                        Grid.Column="0"
+                        Content="‹"
+                        Style="{StaticResource DockArrowButton}"
+                        Margin="0,3,2,3"
+                        Click="ScrollLeft_Click"/>
+
+                <ScrollViewer x:Name="IconScroller"
+                              Grid.Column="1"
+                              HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Disabled"
+                              CanContentScroll="False"
+                              PanningMode="HorizontalOnly"
+                              ScrollChanged="IconScroller_ScrollChanged">
+                    <ItemsControl x:Name="IconsItemsControl">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource DockIconTile}"
+                                        Tag="{Binding}"
+                                        ToolTip="{Binding DisplayName}"
+                                        MouseLeftButtonDown="IconTile_MouseLeftButtonDown">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="▶ Mở" Click="IconMenuOpen_Click" Tag="{Binding}"/>
+                                            <MenuItem Header="📂 Mở vị trí file" Click="IconMenuLocation_Click" Tag="{Binding}"/>
+                                            <MenuItem Header="🗑 Đưa vào Thùng rác (Del)" Click="IconMenuDelete_Click" Tag="{Binding}"/>
+                                            <Separator/>
+                                            <MenuItem Header="🎠 Chọn Hình Nền (Carousel)" Click="IconMenuCarousel_Click"/>
+                                            <MenuItem Header="📌 Bật / Tắt Đồng hồ luôn nổi (Màn chính)" Click="IconMenuClockTopMost_Click"/>
+                                            <MenuItem Header="📅 Bật / Tắt Nhắc lịch trình" Click="IconMenuToggleSchedule_Click"/>
+                                            <MenuItem Header="💧 Bật / Tắt Nhắc uống nước" Click="IconMenuToggleWater_Click"/>
+                                            <MenuItem Header="🎵 Kiểu sóng nhạc">
+                                                <MenuItem Header="🦋 Đối xứng từ giữa" Tag="mirror" Click="IconMenuVizStyle_Click"/>
+                                                <MenuItem Header="📊 Cava chuẩn (Trái → Phải)" Tag="bars" Click="IconMenuVizStyle_Click"/>
+                                                <MenuItem Header="🌊 Sóng cong mượt (Lofi Wave)" Tag="wave" Click="IconMenuVizStyle_Click"/>
+                                            </MenuItem>
+                                            <Separator/>
+                                            <MenuItem Header="🔄 Làm mới danh sách icon" Click="IconMenuRefresh_Click"/>
+                                            <MenuItem Header="⚙️ Lịch trình &amp; Cài đặt" Click="IconMenuSettings_Click"/>
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Image Source="{Binding Icon}"
+                                               Width="24"
+                                               Height="24"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                               HorizontalAlignment="Center"/>
+                                        <TextBlock Text="{Binding DisplayName}"
+                                                   Foreground="#F6F8FF"
+                                                   FontSize="8.5"
+                                                   TextAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxWidth="44"
+                                                   Margin="0,2,0,0"
+                                                   HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <Button x:Name="RightArrowBtn"
+                        Grid.Column="2"
+                        Content="›"
+                        Style="{StaticResource DockArrowButton}"
+                        Margin="2,3,0,3"
+                        Click="ScrollRight_Click"/>
+            </Grid>
+
+            <!-- Minimal 2px borderless scroll progress line -->
+            <Border x:Name="ScrollTrack" Grid.Row="1" Margin="20,1,20,0" Height="2" CornerRadius="1" Background="#22FFFFFF" VerticalAlignment="Center">
+                <Canvas x:Name="ScrollThumbHost" Height="2">
+                    <Border x:Name="ScrollThumb" Height="2" Width="40" CornerRadius="1" Background="#B8E6A8C8"/>
+                </Canvas>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

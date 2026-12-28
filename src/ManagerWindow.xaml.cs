@@ -20,6 +20,11 @@ public partial class ManagerWindow : Window
     private readonly DispatcherTimer _uiTimer;
 
     private bool _isSyncing = true;
+    private bool _isBatchRenaming;
+    private bool _keyVisible;
+    private string? _statusOverrideText;
+    private int _ramTickCount;
+    private bool _ramTaskInstalled;
 
     public ManagerWindow(
         MainWindow mainWindow,
@@ -41,7 +46,15 @@ public partial class ManagerWindow : Window
         RefreshScheduleList();
 
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _uiTimer.Tick += (_, _) => UpdateWaterCountdownText();
+        _uiTimer.Tick += (_, _) =>
+        {
+            UpdateWaterCountdownText();
+            if (++_ramTickCount >= 2)
+            {
+                _ramTickCount = 0;
+                UpdateRamStatusText();
+            }
+        };
         _uiTimer.Start();
 
         Closed += (_, _) => _uiTimer.Stop();
@@ -59,6 +72,45 @@ public partial class ManagerWindow : Window
         SkinCombo.ItemsSource = MarianSkins.All;
         SkinCombo.DisplayMemberPath = nameof(MarianSkins.SkinInfo.DisplayName);
         SkinCombo.SelectedValuePath = nameof(MarianSkins.SkinInfo.Id);
+
+        // Clock style picker (Video Sticker / Outlined Neon / Clean minimal)
+        WpClockStyleCombo.ItemsSource = new[]
+        {
+            new KeyValuePair<string, string>("video", "🎀 Theo Video (Bo tròn viền dày nổi bật)"),
+            new KeyValuePair<string, string>("outlined", "✨ Viền Neon phát sáng"),
+            new KeyValuePair<string, string>("clean", "🌙 Tối giản không viền")
+        };
+        WpClockStyleCombo.DisplayMemberPath = "Value";
+        WpClockStyleCombo.SelectedValuePath = "Key";
+
+        WpVizStyleCombo.ItemsSource = new[]
+        {
+            new KeyValuePair<string, string>("mirror", "🦋 Đối xứng từ giữa (Khuyên dùng)"),
+            new KeyValuePair<string, string>("bars", "📊 Cava chuẩn (Trái → Phải)"),
+            new KeyValuePair<string, string>("wave", "🌊 Sóng cong mượt (Lofi Wave)")
+        };
+        WpVizStyleCombo.DisplayMemberPath = "Value";
+        WpVizStyleCombo.SelectedValuePath = "Key";
+
+        WpFpsCombo.ItemsSource = new[]
+        {
+            new KeyValuePair<int, string>(24, "24 FPS (Siêu nhẹ)"),
+            new KeyValuePair<int, string>(30, "30 FPS (Cân bằng)"),
+            new KeyValuePair<int, string>(60, "60 FPS (Mượt tối đa)")
+        };
+        WpFpsCombo.DisplayMemberPath = "Value";
+        WpFpsCombo.SelectedValuePath = "Key";
+
+        RamThresholdCombo.ItemsSource = new[]
+        {
+            new KeyValuePair<int, string>(0, "Luôn dọn theo chu kỳ"),
+            new KeyValuePair<int, string>(60, "Chỉ dọn khi ≥ 60%"),
+            new KeyValuePair<int, string>(70, "Chỉ dọn khi ≥ 70%"),
+            new KeyValuePair<int, string>(80, "Chỉ dọn khi ≥ 80%"),
+            new KeyValuePair<int, string>(85, "Chỉ dọn khi ≥ 85%")
+        };
+        RamThresholdCombo.DisplayMemberPath = "Value";
+        RamThresholdCombo.SelectedValuePath = "Key";
     }
 
     private void TryLoadWindowIcon()
@@ -114,8 +166,13 @@ public partial class ManagerWindow : Window
             VolumePercentText.Text = $"{Math.Round(cfg.Volume * 100)}%";
             MuteCheck.IsChecked = cfg.Muted;
 
-            // Water
+            // Schedule & Water master toggles
+            ScheduleEnabledToggle.IsChecked = cfg.ScheduleReminderEnabled;
+            ScheduleEnabledToggle.Content = cfg.ScheduleReminderEnabled ? "Đang bật" : "Đang tắt";
+            ScheduleListControl.Opacity = cfg.ScheduleReminderEnabled ? 1.0 : 0.55;
+
             WaterEnabledCheck.IsChecked = cfg.WaterReminderEnabled;
+            WaterEnabledCheck.Content = cfg.WaterReminderEnabled ? "Đang bật" : "Đang tắt";
             WaterMinutesBox.Text = cfg.WaterIntervalMinutes.ToString();
             UpdateWaterCountdownText();
 
@@ -147,6 +204,68 @@ public partial class ManagerWindow : Window
             LockCheck.IsChecked = cfg.LockPosition;
             AutoHideFsCheck.IsChecked = cfg.AutoHideFullscreen;
             StartWithWindowsCheck.IsChecked = StartupService.IsEnabled();
+
+            // Auto Deep RAM Cleaner
+            _ramTaskInstalled = MemoryCleanerService.IsScheduledTaskInstalled();
+            AutoCleanRamCheck.IsChecked = cfg.AutoCleanRamEnabled || _ramTaskInstalled;
+            AutoCleanRamSkipFsCheck.IsChecked = cfg.AutoCleanRamSkipFullscreen;
+            RamIntervalBox.Text = cfg.AutoCleanRamIntervalMinutes.ToString();
+            RamThresholdCombo.SelectedValue = cfg.AutoCleanRamMinUsagePercent;
+            UpdateRamStatusText();
+
+            // Dual mode & Hyprland Live Wallpaper controls
+            PetModeCheck.IsChecked = cfg.PetModeEnabled;
+            WallpaperModeCheck.IsChecked = cfg.WallpaperModeEnabled;
+
+            var wp = cfg.Wallpaper;
+            WpClickDesktopCheck.IsChecked = wp.ClickDesktopOpensCarousel;
+            WpDynamicThemeCheck.IsChecked = wp.DynamicThemeEnabled;
+            WpClockStyleCombo.SelectedValue = wp.ClockStyle?.ToLowerInvariant() switch
+            {
+                "outlined" => "outlined",
+                "clean" => "clean",
+                _ => "video"
+            };
+            WpVizStyleCombo.SelectedValue = wp.VisualizerStyle?.ToLowerInvariant() switch
+            {
+                "bars" => "bars",
+                "wave" => "wave",
+                _ => "mirror"
+            };
+            WpClockTopMostCheck.IsChecked = wp.ClockAlwaysOnTop;
+            var clkOpPct = Math.Round(Math.Clamp(wp.ClockOpacity <= 0 ? 0.68 : wp.ClockOpacity, 0.20, 1.00) * 100);
+            WpClockOpacitySlider.Value = clkOpPct;
+            WpClockOpacityText.Text = $"{clkOpPct:0}%";
+            var clkScPct = Math.Round(Math.Clamp(wp.ClockScale <= 0 ? 1.0 : wp.ClockScale, 0.60, 1.50) * 100);
+            WpClockScaleSlider.Value = clkScPct;
+            WpClockScaleText.Text = $"{clkScPct:0}%";
+            WpClockPosRow.IsEnabled = wp.ClockAlwaysOnTop && wp.ShowClock;
+            WpClockPosRow.Opacity = (wp.ClockAlwaysOnTop && wp.ShowClock) ? 1.0 : 0.45;
+            var dimPct = Math.Round(Math.Clamp(wp.BackgroundDim, 0.0, 0.70) * 100);
+            WpDimSlider.Value = dimPct;
+            WpDimText.Text = $"{dimPct:0}%";
+
+            WpBgStatusText.Text = wp.Gallery.Count > 0
+                ? $"Danh sách: {wp.Gallery.Count} ảnh/video"
+                : "Danh sách đang trống";
+
+            WpClockCheck.IsChecked = wp.ShowClock;
+            WpScheduleCheck.IsChecked = wp.ShowSchedule;
+            WpVizCheck.IsChecked = wp.ShowVisualizer;
+            WpFpsCombo.SelectedValue = wp.TargetFps;
+            WpAutoPauseCheck.IsChecked = wp.AutoPauseWhenCovered;
+            WpDockIconsCheck.IsChecked = wp.DockDesktopIcons;
+
+            // Gemini AI Auto-Naming
+            WpAutoNameCheck.IsChecked = wp.AutoNameWallpapers;
+            var apiKey = wp.GeminiApiKey ?? "";
+            if (!WpGeminiKeyBox.IsFocused && !WpGeminiKeyPlainBox.IsFocused)
+            {
+                WpGeminiKeyBox.Password = apiKey;
+                WpGeminiKeyPlainBox.Text = apiKey;
+            }
+            WpRenameAllBtn.IsEnabled = !_isBatchRenaming && wp.Gallery.Count > 0;
+            UpdateAutoNameStatusText();
         }
         finally
         {
@@ -226,6 +345,7 @@ public partial class ManagerWindow : Window
 
         _configService.Config.Schedules.Add(item);
         _configService.Save();
+        _mainWindow.NotifyWallpaperWidgetsChanged();
 
         ScheduleTitleBox.Clear();
         RefreshScheduleList();
@@ -237,6 +357,7 @@ public partial class ManagerWindow : Window
         {
             _configService.Config.Schedules.RemoveAll(s => s.Id == item.Id);
             _configService.Save();
+            _mainWindow.NotifyWallpaperWidgetsChanged();
             RefreshScheduleList();
         }
     }
@@ -253,17 +374,41 @@ public partial class ManagerWindow : Window
     {
         if (_isSyncing) return;
         _configService.Save();
+        _mainWindow.NotifyWallpaperWidgetsChanged();
+    }
+
+    private void ScheduleCompletedChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing) return;
+        _configService.Save();
+        _mainWindow.NotifyWallpaperWidgetsChanged();
+    }
+
+    private void ScheduleMasterToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing) return;
+        bool enabled = ScheduleEnabledToggle.IsChecked == true;
+        _configService.Config.ScheduleReminderEnabled = enabled;
+        ScheduleEnabledToggle.Content = enabled ? "Đang bật" : "Đang tắt";
+        ScheduleListControl.Opacity = enabled ? 1.0 : 0.55;
+        _configService.Save();
+        _mainWindow.NotifyWallpaperWidgetsChanged();
+        _mainWindow.RefreshTrayState();
     }
 
     // --- Water Handlers ---
     private void WaterSetting_Changed(object sender, RoutedEventArgs e)
     {
         if (_isSyncing) return;
-        _configService.Config.WaterReminderEnabled = WaterEnabledCheck.IsChecked == true;
+        bool enabled = WaterEnabledCheck.IsChecked == true;
+        _configService.Config.WaterReminderEnabled = enabled;
+        WaterEnabledCheck.Content = enabled ? "Đang bật" : "Đang tắt";
         _configService.Save();
-        if (_configService.Config.WaterReminderEnabled)
+        if (enabled)
             _reminderService.ResetWaterCountdown();
         UpdateWaterCountdownText();
+        _mainWindow.NotifyWallpaperWidgetsChanged();
+        _mainWindow.RefreshTrayState();
     }
 
     private void WaterPreset_Click(object sender, RoutedEventArgs e)
@@ -335,8 +480,7 @@ public partial class ManagerWindow : Window
 
     private void TestVoice_Click(object sender, RoutedEventArgs e)
     {
-        var cat = VoiceService.GetChatCategoryForSkin(_configService.Config.Skin);
-        _voiceService.PlayRandom(cat, _configService.Config);
+        _voiceService.PlayForSkin(_mainWindow.ResolveActiveSpeakerSkinId(), VoiceIntent.Chat, _configService.Config);
     }
 
     private void OpenVoicesFolder_Click(object sender, RoutedEventArgs e)
@@ -473,5 +617,386 @@ public partial class ManagerWindow : Window
     private void ResetPosition_Click(object sender, RoutedEventArgs e)
     {
         _mainWindow.SnapToTaskbarCorner();
+    }
+
+    // --- Auto Deep RAM Cleaner Handlers ---
+    public void UpdateRamStatusText()
+    {
+        if (RamLiveStatusText == null || RamLastCleanText == null) return;
+        var snap = MemoryCleanerService.GetMemorySnapshot();
+        RamLiveStatusText.Text = $"RAM: {snap.UsagePercent}% • Còn trống {snap.AvailableMb:N0} MB / {snap.TotalMb:N0} MB";
+
+        if (RamAdminStatusText != null)
+        {
+            if (_ramTaskInstalled)
+            {
+                RamAdminStatusText.Text = $"✅ Đã kích hoạt quyền Admin (tự dọn sâu mỗi {_configService.Config.AutoCleanRamIntervalMinutes}p & bấm tay không hỏi UAC)";
+                RamAdminStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7BE4B5"));
+            }
+            else
+            {
+                RamAdminStatusText.Text = "⚠️ Chưa kích hoạt quyền Admin — tích bật hoặc bấm Dọn sâu ngay để duyệt UAC đúng 1 lần duy nhất";
+                RamAdminStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F0C987"));
+            }
+        }
+
+        var last = MemoryCleanerService.LoadLastReport();
+        if (last == null || string.IsNullOrWhiteSpace(last.Timestamp))
+        {
+            RamLastCleanText.Text = "Chưa dọn lần nào";
+        }
+        else if (last.Skipped)
+        {
+            RamLastCleanText.Text = $"Lần cuối ({last.Timestamp}): Bỏ qua ({last.Reason})";
+        }
+        else
+        {
+            var mode = last.PurgedStandby ? "Dọn sâu" : "Dọn nhẹ";
+            RamLastCleanText.Text = $"Lần cuối ({last.Timestamp}): {mode} • +{last.FreedMb:N0} MB ({last.BeforePercent}% → {last.AfterPercent}%)";
+        }
+    }
+
+    private int ReadRamIntervalMinutes()
+    {
+        if (int.TryParse(RamIntervalBox.Text.Trim(), out var mins))
+            return Math.Clamp(mins, 5, 240);
+        return Math.Clamp(_configService.Config.AutoCleanRamIntervalMinutes, 5, 240);
+    }
+
+    private void AutoCleanRamCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing) return;
+        bool enable = AutoCleanRamCheck.IsChecked == true;
+        int mins = ReadRamIntervalMinutes();
+        _configService.Config.AutoCleanRamIntervalMinutes = mins;
+        RamIntervalBox.Text = mins.ToString();
+
+        bool ok = enable
+            ? MemoryCleanerService.InstallOrUpdateScheduledTask(mins)
+            : MemoryCleanerService.RemoveScheduledTask();
+
+        if (ok)
+        {
+            _ramTaskInstalled = enable;
+            _configService.Config.AutoCleanRamEnabled = enable;
+            _configService.Save();
+        }
+        else
+        {
+            _isSyncing = true;
+            AutoCleanRamCheck.IsChecked = _ramTaskInstalled;
+            _isSyncing = false;
+        }
+        UpdateRamStatusText();
+    }
+
+    private void AutoCleanRamOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing) return;
+        _configService.Config.AutoCleanRamSkipFullscreen = AutoCleanRamSkipFsCheck.IsChecked == true;
+        _configService.Save();
+    }
+
+    private void RamPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out var mins))
+        {
+            RamIntervalBox.Text = mins.ToString();
+            _configService.Config.AutoCleanRamIntervalMinutes = mins;
+            _configService.Save();
+            if (_ramTaskInstalled && MemoryCleanerService.InstallOrUpdateScheduledTask(mins))
+                UpdateRamStatusText();
+        }
+    }
+
+    private void RamIntervalBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing) return;
+        int mins = ReadRamIntervalMinutes();
+        RamIntervalBox.Text = mins.ToString();
+        _configService.Config.AutoCleanRamIntervalMinutes = mins;
+        _configService.Save();
+    }
+
+    private void RamApplyTask_Click(object sender, RoutedEventArgs e)
+    {
+        int mins = ReadRamIntervalMinutes();
+        RamIntervalBox.Text = mins.ToString();
+        _configService.Config.AutoCleanRamIntervalMinutes = mins;
+        _configService.Save();
+
+        if (MemoryCleanerService.InstallOrUpdateScheduledTask(mins))
+        {
+            _ramTaskInstalled = true;
+            _configService.Config.AutoCleanRamEnabled = true;
+            _configService.Save();
+            _isSyncing = true;
+            AutoCleanRamCheck.IsChecked = true;
+            _isSyncing = false;
+        }
+        UpdateRamStatusText();
+    }
+
+    private void RamThresholdCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncing || _configService == null) return;
+        if (RamThresholdCombo.SelectedValue is int pct)
+        {
+            _configService.Config.AutoCleanRamMinUsagePercent = pct;
+            _configService.Save();
+        }
+    }
+
+    private async void RamCleanNow_Click(object sender, RoutedEventArgs e)
+    {
+        RamCleanNowBtn.IsEnabled = false;
+        try
+        {
+            await _mainWindow.CleanRamNowFromUiAsync();
+        }
+        finally
+        {
+            _ramTaskInstalled = MemoryCleanerService.IsScheduledTaskInstalled();
+            _isSyncing = true;
+            AutoCleanRamCheck.IsChecked = _ramTaskInstalled;
+            _isSyncing = false;
+            RamCleanNowBtn.IsEnabled = true;
+            UpdateRamStatusText();
+        }
+    }
+
+    // --- Dual Mode & Live Wallpaper Handlers ---
+    private async void DualModeCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing) return;
+        if (ReferenceEquals(sender, PetModeCheck))
+        {
+            _mainWindow.SetPetModeEnabled(PetModeCheck.IsChecked == true);
+        }
+        else if (ReferenceEquals(sender, WallpaperModeCheck))
+        {
+            await _mainWindow.SetWallpaperModeEnabledAsync(WallpaperModeCheck.IsChecked == true);
+        }
+    }
+
+    private async void OpenWallpaperCarousel_Click(object sender, RoutedEventArgs e)
+    {
+        await _mainWindow.OpenWallpaperCarouselAsync();
+    }
+
+    private void WpAddGallery_Click(object sender, RoutedEventArgs e)
+    {
+        _mainWindow.AddGalleryFilesFromManager();
+        SyncControlsFromConfig();
+    }
+
+    private void WpQuickSetting_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncing || _configService == null) return;
+        var wp = _configService.Config.Wallpaper;
+
+        if (ReferenceEquals(sender, WpClockStyleCombo) && WpClockStyleCombo.SelectedValue is string clockStyle)
+        {
+            wp.ClockStyle = clockStyle;
+        }
+        else if (ReferenceEquals(sender, WpVizStyleCombo) && WpVizStyleCombo.SelectedValue is string vizStyle)
+        {
+            wp.VisualizerStyle = vizStyle;
+        }
+        else if (ReferenceEquals(sender, WpFpsCombo) && WpFpsCombo.SelectedValue is int fps)
+        {
+            wp.TargetFps = fps;
+        }
+
+        _configService.Save();
+        _mainWindow.ApplyWallpaperSettings(animateTransition: false);
+    }
+
+    private void WpDimSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncing || _configService == null || WpDimText == null) return;
+        var pct = Math.Round(WpDimSlider.Value);
+        WpDimText.Text = $"{pct:0}%";
+        _configService.Config.Wallpaper.BackgroundDim = pct / 100.0;
+        _configService.Save();
+        _mainWindow.ApplyWallpaperSettings(animateTransition: false);
+    }
+
+    private void WpClockSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncing || _configService == null || WpClockOpacityText == null || WpClockScaleText == null) return;
+        var wp = _configService.Config.Wallpaper;
+        var opPct = Math.Round(WpClockOpacitySlider.Value);
+        var scPct = Math.Round(WpClockScaleSlider.Value);
+        WpClockOpacityText.Text = $"{opPct:0}%";
+        WpClockScaleText.Text = $"{scPct:0}%";
+        wp.ClockOpacity = opPct / 100.0;
+        wp.ClockScale = scPct / 100.0;
+        _configService.Save();
+        _mainWindow.ApplyWallpaperSettings(animateTransition: false);
+    }
+
+    private void WpMoveClock_Click(object sender, RoutedEventArgs e)
+    {
+        _mainWindow.StartMovingFloatingClock();
+    }
+
+    private void WpResetClockPos_Click(object sender, RoutedEventArgs e)
+    {
+        _mainWindow.ResetFloatingClockPosition();
+    }
+
+    private void WpQuickToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncing || _configService == null) return;
+        var wp = _configService.Config.Wallpaper;
+
+        wp.ClickDesktopOpensCarousel = WpClickDesktopCheck.IsChecked == true;
+        wp.DynamicThemeEnabled = WpDynamicThemeCheck.IsChecked == true;
+        wp.ClockAlwaysOnTop = WpClockTopMostCheck.IsChecked == true;
+        wp.ShowClock = WpClockCheck.IsChecked == true;
+        wp.ShowSchedule = WpScheduleCheck.IsChecked == true;
+        wp.ShowVisualizer = WpVizCheck.IsChecked == true;
+        wp.AutoPauseWhenCovered = WpAutoPauseCheck.IsChecked == true;
+        wp.DockDesktopIcons = WpDockIconsCheck.IsChecked == true;
+        wp.AutoNameWallpapers = WpAutoNameCheck.IsChecked == true;
+
+        WpClockPosRow.IsEnabled = wp.ClockAlwaysOnTop && wp.ShowClock;
+        WpClockPosRow.Opacity = (wp.ClockAlwaysOnTop && wp.ShowClock) ? 1.0 : 0.45;
+
+        _configService.Save();
+        _mainWindow.ApplyWallpaperSettings(animateTransition: false);
+    }
+
+    private void UpdateAutoNameStatusText()
+    {
+        if (WpAutoNameStatusText == null) return;
+        if (_isBatchRenaming) return;
+        if (!string.IsNullOrWhiteSpace(_statusOverrideText))
+        {
+            WpAutoNameStatusText.Text = _statusOverrideText;
+            return;
+        }
+
+        if (_mainWindow.HasGeminiApiKey)
+        {
+            WpAutoNameStatusText.Text = "✅ Gemini AI sẵn sàng (gemini-3.5-flash-lite)";
+        }
+        else
+        {
+            WpAutoNameStatusText.Text = "Chế độ Offline (chưa nhập API Key)";
+        }
+    }
+
+    private string ReadCurrentKeyInput()
+        => (_keyVisible ? WpGeminiKeyPlainBox.Text : WpGeminiKeyBox.Password).Trim();
+
+    private void SaveGeminiKey(bool showSavedMessage)
+    {
+        if (_isSyncing || _configService == null) return;
+        var key = ReadCurrentKeyInput();
+        var changed = !string.Equals(_configService.Config.Wallpaper.GeminiApiKey, key, StringComparison.Ordinal);
+        _configService.Config.Wallpaper.GeminiApiKey = key;
+        WpGeminiKeyBox.Password = key;
+        WpGeminiKeyPlainBox.Text = key;
+        if (changed || showSavedMessage)
+        {
+            _configService.Save();
+        }
+
+        if (showSavedMessage)
+        {
+            _statusOverrideText = string.IsNullOrWhiteSpace(key)
+                ? "ℹ️ Đã xóa API Key — chuyển về chế độ Offline thông minh."
+                : "✅ Đã lưu Gemini API Key cục bộ trong Data\\config.json!";
+            UpdateAutoNameStatusText();
+            _statusOverrideText = null;
+        }
+        else
+        {
+            _statusOverrideText = null;
+            UpdateAutoNameStatusText();
+        }
+    }
+
+    private void WpToggleKeyVisBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _keyVisible = !_keyVisible;
+        if (_keyVisible)
+        {
+            WpGeminiKeyPlainBox.Text = WpGeminiKeyBox.Password;
+            WpGeminiKeyBox.Visibility = Visibility.Collapsed;
+            WpGeminiKeyPlainBox.Visibility = Visibility.Visible;
+            WpToggleKeyVisBtn.Content = "🙈";
+        }
+        else
+        {
+            WpGeminiKeyBox.Password = WpGeminiKeyPlainBox.Text;
+            WpGeminiKeyPlainBox.Visibility = Visibility.Collapsed;
+            WpGeminiKeyBox.Visibility = Visibility.Visible;
+            WpToggleKeyVisBtn.Content = "👁";
+        }
+    }
+
+    private void WpSaveKey_Click(object sender, RoutedEventArgs e) => SaveGeminiKey(showSavedMessage: true);
+
+    private void WpGeminiKey_LostFocus(object sender, RoutedEventArgs e) => SaveGeminiKey(showSavedMessage: false);
+
+    private void WpOpenAiStudio_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private async void WpRenameAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isBatchRenaming) return;
+        SaveGeminiKey(showSavedMessage: false);
+
+        var count = _configService.Config.Wallpaper.Gallery.Count;
+        if (count == 0)
+        {
+            WpAutoNameStatusText.Text = "Danh sách hình nền đang trống.";
+            return;
+        }
+
+        _isBatchRenaming = true;
+        _statusOverrideText = null;
+        WpRenameAllBtn.IsEnabled = false;
+        WpAutoNameStatusText.Text = $"✨ Đang chuẩn bị đặt tên cho {count} hình nền...";
+
+        try
+        {
+            var (total, aiCount, offlineCount, lastErr) = await _mainWindow.AutoNameAllWallpapersAsync(
+                (done, tot, name) => Dispatcher.BeginInvoke(() =>
+                {
+                    WpAutoNameStatusText.Text = $"✨ Đang phân tích {done}/{tot}: {name}...";
+                }));
+
+            var reasonSuffix = lastErr switch
+            {
+                "invalid_key" => " • API Key không hợp lệ nên đã dùng Offline",
+                "rate_limit" => " • Chạm giới hạn tốc độ Gemini nên một số ảnh dùng Offline",
+                "filtered" => " • Một số ảnh được fallback sang Offline",
+                "timeout" or "error" => " • Lỗi mạng tạm thời nên đã fallback Offline",
+                _ => ""
+            };
+
+            _statusOverrideText = $"✅ Đã đặt tên {total}/{total} hình nền (Gemini AI: {aiCount}, Offline: {offlineCount}){reasonSuffix}";
+        }
+        catch (Exception ex)
+        {
+            _statusOverrideText = $"⚠️ Có lỗi khi đặt tên hàng loạt: {ex.Message}";
+        }
+        finally
+        {
+            _isBatchRenaming = false;
+            WpRenameAllBtn.IsEnabled = _configService.Config.Wallpaper.Gallery.Count > 0;
+            UpdateAutoNameStatusText();
+            _statusOverrideText = null;
+        }
     }
 }

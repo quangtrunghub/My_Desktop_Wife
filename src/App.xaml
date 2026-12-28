@@ -13,6 +13,161 @@
             <SolidColorBrush x:Key="AccentGold" Color="#F0C987"/>
             <SolidColorBrush x:Key="TextPrimary" Color="#F4F6FB"/>
             <SolidColorBrush x:Key="TextMuted" Color="#9AA3BD"/>
+
+            <!-- Dynamic theme brushes updated live from wallpaper palette -->
+            <SolidColorBrush x:Key="ThemeAccentBrush" Color="#E6A8C8"/>
+            <SolidColorBrush x:Key="ThemeAccent2Brush" Color="#8AB4F8"/>
+            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="#2BE6A8C8"/>
+            <SolidColorBrush x:Key="ThemeAccentBorderBrush" Color="#7AE6A8C8"/>
+
+            <!-- Sleek Dark-Glass ContextMenu -->
+            <Style TargetType="{x:Type ContextMenu}">
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="HasDropShadow" Value="True"/>
+                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="Foreground" Value="#F2F5FC"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type ContextMenu}">
+                            <Border Margin="8"
+                                    Padding="5"
+                                    CornerRadius="12"
+                                    Background="#EB101320"
+                                    BorderBrush="{DynamicResource ThemeAccentBorderBrush}"
+                                    BorderThickness="1">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.58"/>
+                                </Border.Effect>
+                                <StackPanel IsItemsHost="True" Grid.IsSharedSizeScope="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="{x:Type Separator}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type Separator}">
+                            <Border Height="1" Margin="8,4" Background="#24FFFFFF"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="{x:Type MenuItem}">
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="Foreground" Value="#F2F5FC"/>
+                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type MenuItem}">
+                            <Grid>
+                                <Border x:Name="Bd"
+                                        CornerRadius="8"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        BorderThickness="1"
+                                        Padding="10,6"
+                                        Margin="1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="CheckCol"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border x:Name="CheckDot"
+                                                Grid.Column="0"
+                                                Width="16"
+                                                Height="16"
+                                                Margin="0,0,7,0"
+                                                CornerRadius="5"
+                                                Background="Transparent"
+                                                BorderBrush="Transparent"
+                                                BorderThickness="1"
+                                                Visibility="Collapsed"
+                                                VerticalAlignment="Center">
+                                            <TextBlock x:Name="CheckGlyph"
+                                                       Text="✓"
+                                                       FontSize="10.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#0E101C"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"/>
+                                        </Border>
+
+                                        <ContentPresenter Grid.Column="1"
+                                                          ContentSource="Header"
+                                                          RecognizesAccessKey="True"
+                                                          VerticalAlignment="Center"
+                                                          Margin="0,0,14,0"/>
+
+                                        <TextBlock x:Name="SubArrow"
+                                                   Grid.Column="2"
+                                                   Text="›"
+                                                   FontSize="14"
+                                                   FontWeight="Bold"
+                                                   Foreground="#9AA6C6"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="Collapsed"/>
+                                    </Grid>
+                                </Border>
+
+                                <Popup x:Name="PART_Popup"
+                                       AllowsTransparency="True"
+                                       Focusable="False"
+                                       IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                       Placement="Right"
+                                       HorizontalOffset="-2"
+                                       VerticalOffset="-4"
+                                       PopupAnimation="Fade">
+                                    <Border Margin="8"
+                                            Padding="5"
+                                            CornerRadius="12"
+                                            Background="#EE101320"
+                                            BorderBrush="{DynamicResource ThemeAccentBorderBrush}"
+                                            BorderThickness="1">
+                                        <Border.Effect>
+                                            <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.58"/>
+                                        </Border.Effect>
+                                        <StackPanel IsItemsHost="True" Grid.IsSharedSizeScope="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="HasItems" Value="True">
+                                    <Setter TargetName="SubArrow" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsCheckable" Value="True">
+                                    <Setter TargetName="CheckDot" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="CheckDot" Property="BorderBrush" Value="#48FFFFFF"/>
+                                    <Setter TargetName="CheckGlyph" Property="Visibility" Value="Hidden"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="CheckDot" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="CheckDot" Property="Background" Value="{DynamicResource ThemeAccentBrush}"/>
+                                    <Setter TargetName="CheckDot" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+                                    <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeAccentSoftBrush}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemeAccentBorderBrush}"/>
+                                    <Setter TargetName="SubArrow" Property="Foreground" Value="#FFFFFF"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="#7A849E"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

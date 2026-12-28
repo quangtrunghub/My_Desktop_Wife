@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wallpapers Carousel</title>
+<style>
+  :root {
+    --accent: #e6a8c8;
+    --accent2: #8ab4f8;
+    --accent-glow: rgba(230, 168, 200, 0.50);
+    --accent-soft: rgba(230, 168, 200, 0.16);
+    --accent-border: rgba(230, 168, 200, 0.52);
+    --sw1: #e6a8c8;
+    --sw2: #c896d8;
+    --sw3: #8ab4f8;
+    --sw4: #689cd8;
+    --sw5: #4f5d88;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: #f4f6fb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 44px 28px 64px;
+  }
+
+  /* Floating rounded Hyprland-style tablet card (driven by interruptible JS spring physics) */
+  #car-card-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 24px;
+    background: rgba(14, 16, 26, 0.92);
+    border: 2px solid var(--accent);
+    box-shadow:
+      0 14px 32px rgba(0, 0, 0, 0.60),
+      0 0 20px var(--accent-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 20px 15px;
+    overflow: hidden;
+    opacity: 0;
+    transform: translate3d(0, 68px, 0) scale(0.78);
+    will-change: opacity, transform;
+  }
+
+  /* Header Bar */
+  .car-header {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .car-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .car-brand {
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+    color: #0e101c;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    white-space: nowrap;
+    box-shadow: 0 0 14px var(--accent-soft);
+  }
+
+  .car-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .car-center-palette {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .car-palette-bar {
+    width: 68px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: linear-gradient(90deg, var(--sw1), var(--sw2), var(--sw3), var(--sw4), var(--sw5));
+    box-shadow: 0 0 10px var(--accent-soft);
+  }
+
+  @media (max-width: 860px) {
+    .car-header {
+      gap: 8px;
+    }
+    .car-palette-bar {
+      display: none;
+    }
+    .car-center-palette {
+      padding: 5px 8px;
+    }
+  }
+
+  .car-palette-dots {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .car-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+  }
+
+  .car-right {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+
+  .car-clock {
+    font-size: 12px;
+    font-weight: 700;
+    color: #eef2fc;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 5px 11px;
+    border-radius: 999px;
+  }
+
+  .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(34, 40, 62, 0.88);
+    color: #f0f4ff;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+  }
+
+  .pill-btn:hover:not(:disabled) {
+    background: rgba(50, 58, 90, 0.96);
+    border-color: var(--accent-border);
+    transform: translateY(-1px);
+  }
+
+  .pill-btn:active:not(:disabled) { transform: translateY(0); }
+
+  .pill-btn:disabled {
+    opacity: 0.40;
+    cursor: default;
+  }
+
+  .pill-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0e101c;
+    font-weight: 700;
+    box-shadow: 0 0 14px var(--accent-soft);
+  }
+
+  .pill-btn.primary:hover:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(1.08);
+  }
+
+  .pill-btn.danger {
+    background: rgba(84, 28, 44, 0.84);
+    border-color: rgba(244, 128, 158, 0.46);
+    color: #ffc8d6;
+  }
+
+  .pill-btn.danger:hover:not(:disabled) {
+    background: rgba(114, 38, 60, 0.95);
+    border-color: #ff9cb8;
+  }
+
+  .close-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 13px;
+  }
+
+  /* Curved Carousel Stage */
+  #car-stage {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin: 4px 0;
+    padding: 18px 0;
+  }
+
+  .car-arc {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    width: 100%;
+    height: 180px;
+    transform: translateY(-56%);
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.55;
+  }
+
+  .car-card {
+    position: absolute;
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: pointer;
+    background: #141826;
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+    transition: border-color 0.20s ease, box-shadow 0.20s ease;
+    will-change: transform, opacity;
+  }
+
+  .car-card img,
+  .car-card video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+
+  .car-card.active {
+    border: 2.5px solid var(--accent);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.62), 0 0 18px var(--accent-glow);
+  }
+
+  .car-tag {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: rgba(12, 14, 24, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+  }
+
+  .car-tag.inuse {
+    right: auto;
+    left: 8px;
+    background: var(--accent);
+    border-color: #ffffff;
+    color: #0e101c;
+  }
+
+  /* Empty State */
+  #car-empty {
+    display: none;
+    position: relative;
+    z-index: 10;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 10px;
+    padding: 26px 34px;
+    border-radius: 20px;
+    background: rgba(20, 24, 40, 0.75);
+    border: 1.5px dashed var(--accent-border);
+    max-width: 440px;
+  }
+
+  #car-empty.show { display: flex; }
+
+  .empty-icon {
+    font-size: 38px;
+    filter: drop-shadow(0 0 12px var(--accent-glow));
+  }
+
+  .empty-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  /* Footer Bar */
+  .car-footer {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    flex-shrink: 0;
+  }
+
+  .car-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 90%;
+  }
+
+  .car-filename {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f4f6fc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 460px;
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 2px 6px;
+    transition: color 0.14s ease, background 0.14s ease;
+  }
+
+  .car-filename:hover {
+    color: var(--accent);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .car-rename-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(34, 40, 62, 0.72);
+    color: #f0f4ff;
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.68;
+    flex-shrink: 0;
+    transition: opacity 0.14s ease, border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+  }
+
+  .car-rename-btn:hover {
+    opacity: 1;
+    background: rgba(50, 58, 90, 0.96);
+    border-color: var(--accent-border);
+    transform: translateY(-1px);
+  }
+
+  .car-rename-input {
+    border: 1.5px solid var(--accent);
+    background: rgba(18, 22, 36, 0.96);
+    color: #f4f6fc;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 8px;
+    width: 260px;
+    max-width: 55vw;
+    outline: none;
+    box-shadow: 0 0 12px var(--accent-soft);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .car-count-pill {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .car-btn-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+  <div id="car-card-shell">
+    <div class="car-header">
+      <div class="car-left">
+        <div class="car-brand">Wallpapers</div>
+        <div id="car-monitor-badge" class="car-badge">Màn hình</div>
+      </div>
+
+      <div class="car-center-palette">
+        <div class="car-palette-bar"></div>
+        <div id="car-palette-dots" class="car-palette-dots"></div>
+      </div>
+
+      <div class="car-right">
+        <div id="car-clock" class="car-clock">00:00</div>
+        <button id="btn-add" class="pill-btn primary">+ Thêm</button>
+        <button id="btn-close" class="pill-btn close-btn" title="Đóng (Esc)">✕</button>
+      </div>
+    </div>
+
+    <div id="car-stage">
+      <svg class="car-arc" viewBox="0 0 1000 180" preserveAspectRatio="none">
+        <path d="M 30 140 Q 500 -10 970 140" fill="none" stroke="var(--accent-border)" stroke-width="1.5" stroke-dasharray="6 8" />
+      </svg>
+
+      <div id="car-empty">
+        <div class="empty-icon">🎠</div>
+        <div class="empty-title">Danh sách hình nền đang trống</div>
+        <button id="btn-empty-add" class="pill-btn primary" style="margin-top:4px;">+ Thêm ảnh / video</button>
+      </div>
+    </div>
+
+    <div class="car-footer">
+      <div class="car-meta-row">
+        <div id="car-filename" class="car-filename">Nền tối Obsidian</div>
+        <input id="car-rename-input" class="car-rename-input" type="text" maxlength="48" autocomplete="off" aria-label="Đổi tên hình nền" style="display:none;" />
+        <button id="btn-rename" class="car-rename-btn" title="Đổi tên">✏️</button>
+        <div id="car-count" class="car-count-pill">0 / 0</div>
+      </div>
+      <div class="car-btn-row">
+        <button id="btn-prev" class="pill-btn">‹ Trước</button>
+        <button id="btn-settings" class="pill-btn primary">⚙️ Cài đặt</button>
+        <button id="btn-dark" class="pill-btn">🐾 Nền tối</button>
+        <button id="btn-del" class="pill-btn danger">🗑 Xóa</button>
+        <button id="btn-next" class="pill-btn">Sau ›</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const post = (obj) => {
+    try {
+      if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(obj);
+    } catch (_) {}
+  };
+
+  window.addEventListener('error', (e) => {
+    post({ type: 'jsError', message: `Carousel JS: ${e.message}` });
+  });
+
+  const shell = document.getElementById('car-card-shell');
+  const stage = document.getElementById('car-stage');
+  const emptyEl = document.getElementById('car-empty');
+  const badgeEl = document.getElementById('car-monitor-badge');
+  const clockEl = document.getElementById('car-clock');
+  const filenameEl = document.getElementById('car-filename');
+  const renameInput = document.getElementById('car-rename-input');
+  const btnRename = document.getElementById('btn-rename');
+  const countEl = document.getElementById('car-count');
+  const dotsEl = document.getElementById('car-palette-dots');
+
+  const btnPrev = document.getElementById('btn-prev');
+  const btnNext = document.getElementById('btn-next');
+  const btnSettings = document.getElementById('btn-settings');
+  const btnDark = document.getElementById('btn-dark');
+  const btnDel = document.getElementById('btn-del');
+
+  let gallery = [];
+  let lastGallerySig = '';
+  const paletteCache = new Map();
+  let activeItemId = '';
+  let activeIdx = 0;
+  let renderPos = 0;
+  let targetPos = 0;
+  let animRafId = 0;
+  let lastFrameTs = 0;
+  let dynamicThemeEnabled = true;
+  let isShellVisible = false;
+  const REST_Y = 68;
+  const REST_SCALE = 0.78;
+  let shellMode = 'hidden'; // 'hidden' | 'opening' | 'open' | 'closing'
+  let shellY = REST_Y;
+  let shellVelY = 0;
+  let shellScale = REST_SCALE;
+  let shellVelS = 0;
+  let shellOp = 0;
+  let shellRafId = 0;
+  let shellLastTs = 0;
+  let closeToken = 0;
+  let isRenaming = false;
+  let renamingItemId = '';
+  let cards = [];
+  let suppressClickAfterDrag = false;
+
+  let clockTimerId = 0;
+  function updateClock() {
+    const d = new Date();
+    clockEl.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  function syncClockTimer(active) {
+    if (active) {
+      updateClock();
+      if (!clockTimerId) clockTimerId = setInterval(updateClock, 15000);
+    } else if (clockTimerId) {
+      clearInterval(clockTimerId);
+      clockTimerId = 0;
+    }
+  }
+  function syncCardVideoPlayback() {
+    for (let i = 0; i < cards.length; i++) {
+      const v = cards[i].querySelector('video');
+      if (!v) continue;
+      if (isShellVisible && i === activeIdx) {
+        const wantSrc = v.dataset.src || '';
+        if (wantSrc && v.getAttribute('src') !== wantSrc) {
+          v.src = wantSrc;
+          v.load();
+        }
+        v.play().catch(() => {});
+      } else {
+        v.pause();
+        if (v.hasAttribute('src')) {
+          v.removeAttribute('src');
+          v.load();
+        }
+      }
+    }
+  }
+  updateClock();
+
+  // --- Color helpers ---
+  function hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(1, s));
+    l = Math.max(0, Math.min(1, l));
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toH = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+    return `#${toH(r)}${toH(g)}${toH(b)}`;
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0;
+    const l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+      else if (max === g) h = ((b - r) / d + 2) * 60;
+      else h = ((r - g) / d + 4) * 60;
+    }
+    return { h, s, l };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = (hex || '#e6a8c8').replace('#', '');
+    if (clean.length !== 6) return `rgba(230, 168, 200, ${alpha})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  const pCanvas = document.createElement('canvas');
+  pCanvas.width = 40;
+  pCanvas.height = 40;
+  const pCtx = pCanvas.getContext('2d', { willReadFrequently: true });
+
+  function extractSwatches(sourceEl) {
+    try {
+      const sw = sourceEl.naturalWidth || sourceEl.videoWidth || 0;
+      const sh = sourceEl.naturalHeight || sourceEl.videoHeight || 0;
+      if (sw < 2 || sh < 2) return null;
+      pCtx.clearRect(0, 0, 40, 40);
+      pCtx.drawImage(sourceEl, 0, 0, 40, 40);
+      const data = pCtx.getImageData(0, 0, 40, 40).data;
+
+      const bins = new Array(24).fill(0);
+      const binSat = new Array(24).fill(0);
+      let total = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        const { h, s, l } = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+        if (l < 0.08 || l > 0.94 || s < 0.14) continue;
+        const w = Math.max(0.05, s * Math.max(0.15, 1 - Math.abs(l - 0.52) * 1.45));
+        const idx = Math.floor(h / 15) % 24;
+        bins[idx] += w;
+        binSat[idx] += s * w;
+        total += w;
+      }
+      if (total < 1.2) return null;
+
+      const ranked = bins.map((w, i) => ({ i, w })).sort((a, b) => b.w - a.w);
+      const top1 = ranked[0].i;
+      const h1 = top1 * 15 + 7.5;
+      const s1 = Math.max(0.56, Math.min(0.88, (binSat[top1] / Math.max(0.01, bins[top1])) * 1.15));
+      let top2 = -1;
+      for (let k = 1; k < ranked.length; k++) {
+        if (ranked[k].w <= 0) break;
+        const diff = Math.abs(ranked[k].i - top1);
+        if (Math.min(diff, 24 - diff) >= 3) { top2 = ranked[k].i; break; }
+      }
+      const h2 = top2 >= 0 ? (top2 * 15 + 7.5) : ((h1 + 42) % 360);
+      const s2 = top2 >= 0 ? Math.max(0.52, Math.min(0.86, (binSat[top2] / Math.max(0.01, bins[top2])) * 1.15)) : 0.72;
+      const a1 = hslToHex(h1, s1, 0.74);
+      const a2 = hslToHex(h2, s2, 0.72);
+      return {
+        accent: a1,
+        accent2: a2,
+        swatches: [a1, hslToHex((h1 + 18) % 360, s1 * 0.9, 0.66), a2, hslToHex((h2 + 22) % 360, s2 * 0.85, 0.56), hslToHex(h1, s1 * 0.55, 0.42)]
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function applyPalette(accent, accent2, swatches) {
+    const a1 = accent || '#e6a8c8';
+    const a2 = accent2 || '#8ab4f8';
+    const root = document.documentElement.style;
+    root.setProperty('--accent', a1);
+    root.setProperty('--accent2', a2);
+    root.setProperty('--accent-glow', hexToRgba(a1, 0.50));
+    root.setProperty('--accent-soft', hexToRgba(a1, 0.16));
+    root.setProperty('--accent-border', hexToRgba(a1, 0.52));
+
+    const sw = swatches || [a1, a2, a1, a2, '#5a6490'];
+    dotsEl.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const c = sw[i] || a1;
+      root.setProperty(`--sw${i + 1}`, c);
+      const dot = document.createElement('span');
+      dot.className = 'car-dot';
+      dot.style.background = c;
+      dotsEl.appendChild(dot);
+    }
+  }
+
+  function normIdx(i, n) {
+    if (n <= 0) return 0;
+    return ((i % n) + n) % n;
+  }
+
+  function circularOffset(idx, pos, n) {
+    if (n <= 2) return idx - pos;
+    let d = (idx - pos) % n;
+    if (d > n / 2) d -= n;
+    if (d < -n / 2) d += n;
+    return d;
+  }
+
+  function rebuildCards() {
+    for (const c of cards) c.remove();
+    cards = [];
+
+    const hasItems = gallery.length > 0;
+    emptyEl.classList.toggle('show', !hasItems);
+    btnPrev.disabled = gallery.length <= 1;
+    btnNext.disabled = gallery.length <= 1;
+    btnDel.disabled = !hasItems;
+    btnRename.style.display = hasItems ? 'inline-flex' : 'none';
+
+    if (!hasItems) {
+      filenameEl.textContent = 'Nền tối Obsidian';
+      countEl.textContent = '0 / 0';
+      return;
+    }
+
+    activeIdx = normIdx(activeIdx, gallery.length);
+
+    gallery.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'car-card';
+
+      if (item.isVideo) {
+        const v = document.createElement('video');
+        v.dataset.src = item.url;
+        if (item.thumbUrl) v.poster = item.thumbUrl;
+        v.muted = true;
+        v.loop = true;
+        v.playsInline = true;
+        v.crossOrigin = 'anonymous';
+        v.preload = 'none';
+        card.appendChild(v);
+
+        const tag = document.createElement('span');
+        tag.className = 'car-tag';
+        tag.textContent = 'VIDEO';
+        card.appendChild(tag);
+      } else {
+        const img = document.createElement('img');
+        img.decoding = 'async';
+        img.crossOrigin = 'anonymous';
+        img.alt = item.name || '';
+        img.src = item.thumbUrl || item.url;
+        img.onerror = () => {
+          if (item.url && img.src !== item.url) img.src = item.url;
+        };
+        card.appendChild(img);
+      }
+
+      if (item.id === activeItemId) {
+        const used = document.createElement('span');
+        used.className = 'car-tag inuse';
+        used.textContent = 'ĐANG DÙNG';
+        card.appendChild(used);
+      }
+
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (suppressClickAfterDrag) {
+          suppressClickAfterDrag = false;
+          return;
+        }
+        const curIdx = normIdx(Math.round(targetPos), gallery.length);
+        if (curIdx === idx) {
+          post({ type: 'applyGalleryItem', id: item.id });
+        } else {
+          const delta = circularOffset(idx, curIdx, gallery.length);
+          step(delta);
+        }
+      });
+
+      card.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        activeIdx = idx;
+        post({ type: 'applyGalleryItem', id: item.id });
+      });
+
+      stage.appendChild(card);
+      cards.push(card);
+    });
+
+    renderCarouselFrame();
+    updateSelectionMeta();
+  }
+
+  function renderCarouselFrame() {
+    const n = gallery.length;
+    if (n === 0) return;
+    const stageW = stage.clientWidth || 720;
+    const stageH = stage.clientHeight || 260;
+    const maxCardWByH = Math.floor(Math.max(140, stageH - 28) / 0.62);
+    const cardW = Math.round(Math.max(160, Math.min(340, stageW * 0.32, maxCardWByH)));
+    const cardH = Math.round(cardW * 0.62);
+    const stepX = cardW * 0.60;
+
+    for (let idx = 0; idx < cards.length; idx++) {
+      const card = cards[idx];
+      const d = circularOffset(idx, renderPos, n);
+      const ad = Math.abs(d);
+      card.style.width = cardW + 'px';
+      card.style.height = cardH + 'px';
+
+      if (ad > 2.35) {
+        card.style.opacity = '0';
+        card.style.pointerEvents = 'none';
+      } else {
+        const tx = d * stepX;
+        const ty = d * d * 15;
+        const rot = d * 5.6;
+        const sc = Math.max(0.64, 1 - ad * 0.14);
+        const op = ad <= 1.8
+          ? (1 - ad * 0.24)
+          : Math.max(0, ((2.35 - ad) / 0.55) * 0.56);
+        card.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+        card.style.zIndex = String(Math.round(100 - ad * 20));
+        card.style.opacity = op.toFixed(3);
+        card.style.pointerEvents = ad <= 2.1 ? 'auto' : 'none';
+      }
+      card.classList.toggle('active', ad < 0.35);
+    }
+    syncCardVideoPlayback();
+  }
+
+  function updateUsedTags() {
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      const item = gallery[i];
+      let tag = card.querySelector('.car-tag.inuse');
+      const shouldHave = !!(item && item.id === activeItemId);
+      if (shouldHave && !tag) {
+        tag = document.createElement('span');
+        tag.className = 'car-tag inuse';
+        tag.textContent = 'ĐANG DÙNG';
+        card.appendChild(tag);
+      } else if (!shouldHave && tag) {
+        tag.remove();
+      }
+    }
+  }
+
+  function updateSelectionMeta() {
+    const n = gallery.length;
+    if (n === 0) return;
+    activeIdx = normIdx(Math.round(targetPos), n);
+    const cur = gallery[activeIdx];
+    if (!cur) return;
+
+    filenameEl.textContent = cur.name || cur.id;
+    countEl.textContent = `${activeIdx + 1} / ${n}`;
+    if (dynamicThemeEnabled && !cur.isVideo) {
+      const cached = paletteCache.get(cur.id);
+      if (cached) {
+        applyPalette(cached.accent, cached.accent2, cached.swatches);
+        return;
+      }
+      const img = cards[activeIdx]?.querySelector('img');
+      if (img && img.complete && img.naturalWidth > 0) {
+        const pal = extractSwatches(img);
+        if (pal) {
+          paletteCache.set(cur.id, pal);
+          applyPalette(pal.accent, pal.accent2, pal.swatches);
+        }
+      } else if (img) {
+        img.addEventListener('load', () => {
+          const pal = extractSwatches(img);
+          if (pal) {
+            paletteCache.set(cur.id, pal);
+            if (gallery[activeIdx]?.id === cur.id && dynamicThemeEnabled) {
+              applyPalette(pal.accent, pal.accent2, pal.swatches);
+            }
+          }
+        }, { once: true });
+      }
+    }
+  }
+
+  function ensureAnimLoop() {
+    if (animRafId) return;
+    lastFrameTs = performance.now();
+    animRafId = requestAnimationFrame(animateCarousel);
+  }
+
+  function animateCarousel(now) {
+    animRafId = 0;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
+    lastFrameTs = now;
+
+    const diff = targetPos - renderPos;
+    if (Math.abs(diff) < 0.0015) {
+      renderPos = targetPos;
+      renderCarouselFrame();
+      return;
+    }
+
+    renderPos += diff * (1 - Math.exp(-15 * dt));
+    renderCarouselFrame();
+    animRafId = requestAnimationFrame(animateCarousel);
+  }
+
+  function beginRename() {
+    if (gallery.length === 0 || isRenaming) return;
+    const cur = gallery[activeIdx];
+    if (!cur) return;
+    isRenaming = true;
+    renamingItemId = cur.id;
+    filenameEl.style.display = 'none';
+    btnRename.style.display = 'none';
+    renameInput.style.display = 'inline-block';
+    renameInput.value = cur.name || '';
+    renameInput.focus();
+    renameInput.select();
+  }
+
+  function finishRename(commit) {
+    if (!isRenaming) return;
+    const targetId = renamingItemId;
+    isRenaming = false;
+    renamingItemId = '';
+    renameInput.style.display = 'none';
+    filenameEl.style.display = '';
+    btnRename.style.display = gallery.length > 0 ? 'inline-flex' : 'none';
+
+    if (!commit) return;
+    const next = (renameInput.value || '').trim().slice(0, 48);
+    if (!next) return;
+    const item = gallery.find(g => g.id === targetId);
+    if (!item || item.name === next) return;
+    item.name = next;
+    const idx = gallery.indexOf(item);
+    if (idx >= 0) {
+      const img = cards[idx]?.querySelector('img');
+      if (img) img.alt = next;
+    }
+    if (gallery[activeIdx]?.id === targetId) {
+      filenameEl.textContent = next;
+    }
+    post({ type: 'renameGalleryItem', id: targetId, name: next });
+  }
+
+  btnRename.addEventListener('click', (e) => {
+    e.stopPropagation();
+    beginRename();
+  });
+
+  filenameEl.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    beginRename();
+  });
+
+  renameInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finishRename(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finishRename(false);
+    }
+  });
+
+  renameInput.addEventListener('blur', () => {
+    finishRename(true);
+  });
+
+  function step(delta) {
+    const n = gallery.length;
+    if (n <= 1) return;
+    if (isRenaming) finishRename(false);
+    if (n === 2) {
+      targetPos = Math.max(0, Math.min(1, Math.round(targetPos) + Math.sign(delta)));
+    } else {
+      targetPos = Math.round(targetPos) + delta;
+    }
+    updateSelectionMeta();
+    ensureAnimLoop();
+  }
+
+  window.addEventListener('resize', renderCarouselFrame);
+
+  // Horizontal pointer drag support on stage
+  let dragActive = false;
+  let dragStartX = 0;
+  let dragPointerId = -1;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || gallery.length <= 1) return;
+    dragActive = true;
+    dragStartX = e.clientX;
+    dragPointerId = e.pointerId;
+    suppressClickAfterDrag = false;
+  });
+  stage.addEventListener('pointerup', (e) => {
+    if (!dragActive || e.pointerId !== dragPointerId) return;
+    dragActive = false;
+    const dx = e.clientX - dragStartX;
+    if (Math.abs(dx) > 45) {
+      suppressClickAfterDrag = true;
+      step(dx < 0 ? 1 : -1);
+      setTimeout(() => { suppressClickAfterDrag = false; }, 120);
+    }
+  });
+  stage.addEventListener('pointercancel', () => { dragActive = false; });
+
+  function applyShellTransform() {
+    shell.style.transform = `translate3d(0, ${shellY.toFixed(2)}px, 0) scale(${shellScale.toFixed(4)})`;
+    shell.style.opacity = shellOp.toFixed(3);
+  }
+
+  function stopShellAnim() {
+    if (shellRafId) {
+      cancelAnimationFrame(shellRafId);
+      shellRafId = 0;
+    }
+  }
+
+  function startShellAnim(mode) {
+    shellMode = mode;
+    if (mode === 'opening') {
+      if (shellOp < 0.05) {
+        shellY = REST_Y;
+        shellScale = REST_SCALE;
+        shellOp = 0.08;
+        shellVelY = -520;
+        shellVelS = 1.6;
+      } else {
+        // Seamless mid-flight catch when re-opened while sinking
+        shellVelY = Math.min(shellVelY, -240);
+        shellVelS = Math.max(shellVelS, 0.8);
+      }
+    } else if (mode === 'closing') {
+      // Seamless mid-flight reversal right from the current live rise/open position
+      shellVelY = Math.max(shellVelY, 260);
+      shellVelS = Math.min(shellVelS, -0.9);
+    }
+
+    applyShellTransform();
+    shellLastTs = performance.now();
+    if (!shellRafId) {
+      shellRafId = requestAnimationFrame(tickShell);
+    }
+  }
+
+  function tickShell(now) {
+    shellRafId = 0;
+    const dt = Math.min(0.032, Math.max(0.004, (now - shellLastTs) / 1000));
+    shellLastTs = now;
+
+    if (shellMode === 'opening') {
+      shellVelY += (0 - shellY) * 460 * dt;
+      shellVelY *= Math.exp(-26 * dt);
+      shellY += shellVelY * dt;
+
+      shellVelS += (1 - shellScale) * 460 * dt;
+      shellVelS *= Math.exp(-26 * dt);
+      shellScale += shellVelS * dt;
+
+      shellOp = Math.min(1, shellOp + (1 - shellOp) * (1 - Math.exp(-24 * dt)) + 0.02);
+
+      if (Math.abs(shellY) < 0.25 && Math.abs(shellVelY) < 4 && Math.abs(1 - shellScale) < 0.001 && shellOp > 0.995) {
+        shellY = 0;
+        shellVelY = 0;
+        shellScale = 1;
+        shellVelS = 0;
+        shellOp = 1;
+        shellMode = 'open';
+        applyShellTransform();
+        return;
+      }
+      applyShellTransform();
+      shellRafId = requestAnimationFrame(tickShell);
+      return;
+    }
+
+    if (shellMode === 'closing') {
+      shellVelY += (REST_Y - shellY) * 520 * dt;
+      shellVelY *= Math.exp(-28 * dt);
+      shellY += shellVelY * dt;
+
+      shellVelS += (REST_SCALE - shellScale) * 520 * dt;
+      shellVelS *= Math.exp(-28 * dt);
+      shellScale += shellVelS * dt;
+
+      shellOp = Math.max(0, shellOp - dt * 7.8);
+
+      if (shellOp <= 0.015) {
+        shellY = REST_Y;
+        shellVelY = 0;
+        shellScale = REST_SCALE;
+        shellVelS = 0;
+        shellOp = 0;
+        shellMode = 'hidden';
+        applyShellTransform();
+        post({ type: 'carouselClosed', token: closeToken });
+        return;
+      }
+      applyShellTransform();
+      shellRafId = requestAnimationFrame(tickShell);
+    }
+  }
+
+  // Pressing outside the visible rounded card dismisses immediately (0ms on pointerdown)
+  document.body.addEventListener('pointerdown', (e) => {
+    if (e.target === document.body) post({ type: 'closeCarousel' });
+  });
+
+  document.getElementById('btn-close').addEventListener('click', () => post({ type: 'closeCarousel' }));
+  document.getElementById('btn-add').addEventListener('click', () => post({ type: 'addGalleryFiles' }));
+  document.getElementById('btn-empty-add').addEventListener('click', () => post({ type: 'addGalleryFiles' }));
+  btnPrev.addEventListener('click', () => step(-1));
+  btnNext.addEventListener('click', () => step(1));
+  btnDark.addEventListener('click', () => post({ type: 'applyGalleryItem', id: '' }));
+  btnSettings.addEventListener('click', () => post({ type: 'openSettings' }));
+  btnDel.addEventListener('click', () => {
+    const cur = gallery[activeIdx];
+    if (cur) post({ type: 'removeGalleryItem', id: cur.id });
+  });
+
+  // Precision wheel accumulator: strictly 1 card per mouse detent, instant direction reversal
+  let wheelAccum = 0;
+  let lastWheelTs = 0;
+  let lastStepTs = 0;
+  shell.addEventListener('wheel', (e) => {
+    if (isRenaming) return;
+    e.preventDefault();
+    if (gallery.length <= 1) return;
+    const now = performance.now();
+    let raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (e.deltaMode === 1) raw *= 32;
+    else if (e.deltaMode === 2) raw *= 240;
+    if (Math.abs(raw) < 1) return;
+
+    if (now - lastWheelTs > 180 || (wheelAccum !== 0 && Math.sign(raw) !== Math.sign(wheelAccum))) {
+      wheelAccum = 0;
+    }
+    lastWheelTs = now;
+    wheelAccum += raw;
+
+    const THRESHOLD = 85;
+    if (Math.abs(wheelAccum) >= THRESHOLD && (now - lastStepTs) >= 115) {
+      const dir = wheelAccum > 0 ? 1 : -1;
+      wheelAccum = 0;
+      lastStepTs = now;
+      step(dir);
+    }
+  }, { passive: false });
+
+  window.addEventListener('keydown', (e) => {
+    if (isRenaming || document.activeElement === renameInput) return;
+    if (e.key === 'Escape') {
+      post({ type: 'closeCarousel' });
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      step(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      step(1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const cur = gallery[activeIdx];
+      if (cur) post({ type: 'applyGalleryItem', id: cur.id });
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      const cur = gallery[activeIdx];
+      if (cur) post({ type: 'removeGalleryItem', id: cur.id });
+    }
+  });
+
+  window.carouselApi = {
+    open(data) {
+      if (isRenaming) finishRename(false);
+      badgeEl.textContent = data.monitorLabel || 'Màn hình';
+      activeItemId = data.activeItemId || '';
+      dynamicThemeEnabled = data.dynamicThemeEnabled !== false;
+      const nextGallery = Array.isArray(data.gallery) ? data.gallery : [];
+      const sig = nextGallery.map(g => `${g.id}|${g.thumbUrl || g.url}`).join(';');
+      const galleryChanged = (sig !== lastGallerySig);
+      gallery = nextGallery;
+
+      if (galleryChanged) {
+        lastGallerySig = sig;
+        const validIds = new Set(gallery.map(g => g.id));
+        for (const k of paletteCache.keys()) {
+          if (!validIds.has(k)) paletteCache.delete(k);
+        }
+      }
+
+      let initIdx = activeIdx;
+      if (data.focusItemId) {
+        const fi = gallery.findIndex(g => g.id === data.focusItemId);
+        if (fi >= 0) initIdx = fi;
+      } else if (activeItemId) {
+        const ai = gallery.findIndex(g => g.id === activeItemId);
+        if (ai >= 0) initIdx = ai;
+      }
+      activeIdx = normIdx(initIdx, gallery.length);
+      targetPos = activeIdx;
+      renderPos = activeIdx;
+      if (animRafId) { cancelAnimationFrame(animRafId); animRafId = 0; }
+      wheelAccum = 0;
+
+      applyPalette(data.accent, data.accent2);
+
+      isShellVisible = (data.animate !== false);
+      syncClockTimer(isShellVisible);
+      if (galleryChanged) {
+        rebuildCards();
+      } else {
+        updateUsedTags();
+        renderCarouselFrame();
+        updateSelectionMeta();
+      }
+
+      if (data.animate === false) {
+        stopShellAnim();
+        shellMode = 'hidden';
+        shellY = REST_Y;
+        shellVelY = 0;
+        shellScale = REST_SCALE;
+        shellVelS = 0;
+        shellOp = 0;
+        applyShellTransform();
+        syncCardVideoPlayback();
+        return;
+      }
+
+      startShellAnim('opening');
+      syncCardVideoPlayback();
+    },
+    showFast(data) {
+      if (isRenaming) finishRename(false);
+      if (data.monitorLabel) badgeEl.textContent = data.monitorLabel;
+      if (typeof data.activeItemId === 'string') activeItemId = data.activeItemId;
+      if (typeof data.dynamicThemeEnabled === 'boolean') dynamicThemeEnabled = data.dynamicThemeEnabled;
+
+      let initIdx = activeIdx;
+      if (data.focusItemId) {
+        const fi = gallery.findIndex(g => g.id === data.focusItemId);
+        if (fi >= 0) initIdx = fi;
+      } else if (activeItemId) {
+        const ai = gallery.findIndex(g => g.id === activeItemId);
+        if (ai >= 0) initIdx = ai;
+      }
+      activeIdx = normIdx(initIdx, gallery.length);
+      targetPos = activeIdx;
+      renderPos = activeIdx;
+      if (animRafId) { cancelAnimationFrame(animRafId); animRafId = 0; }
+      wheelAccum = 0;
+
+      if (data.accent || data.accent2) applyPalette(data.accent, data.accent2);
+      isShellVisible = true;
+      syncClockTimer(true);
+      updateUsedTags();
+      renderCarouselFrame();
+      updateSelectionMeta();
+      startShellAnim('opening');
+      syncCardVideoPlayback();
+    },
+    animateClose(token) {
+      closeToken = typeof token === 'number' ? token : 0;
+      if (isRenaming) finishRename(false);
+      isShellVisible = false;
+      syncClockTimer(false);
+      syncCardVideoPlayback();
+      startShellAnim('closing');
+    },
+    prepareHidden() {
+      stopShellAnim();
+      if (isRenaming) finishRename(false);
+      isShellVisible = false;
+      syncClockTimer(false);
+      shellMode = 'hidden';
+      shellY = REST_Y;
+      shellVelY = 0;
+      shellScale = REST_SCALE;
+      shellVelS = 0;
+      shellOp = 0;
+      applyShellTransform();
+      syncCardVideoPlayback();
+    },
+    updateItemName(id, name) {
+      const idx = gallery.findIndex(g => g.id === id);
+      if (idx < 0) return;
+      const next = (name || '').trim();
+      if (!next) return;
+      gallery[idx].name = next;
+      const img = cards[idx]?.querySelector('img');
+      if (img) img.alt = next;
+      if (idx === activeIdx && !isRenaming) {
+        filenameEl.textContent = next;
+      }
+    },
+    setPalette(accent, accent2) {
+      applyPalette(accent, accent2);
+    },
+    pauseVideos() {
+      isShellVisible = false;
+      for (const c of cards) {
+        const v = c.querySelector('video');
+        if (v) v.pause();
+      }
+    }
+  };
+
+  post({ type: 'carouselReady' });
+})();
+</script>
+</body>
+</html>

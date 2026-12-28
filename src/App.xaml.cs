@@ -27,8 +27,51 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Any(a => string.Equals(a, "--restore-icons", StringComparison.OrdinalIgnoreCase)))
+        {
+            DesktopIconService.RestoreNativeDesktopIcons(force: true);
+            Shutdown(0);
+            return;
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--install-ram-task", StringComparison.OrdinalIgnoreCase)))
+        {
+            int mins = 20;
+            int idx = Array.FindIndex(e.Args, a => string.Equals(a, "--install-ram-task", StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0 && idx + 1 < e.Args.Length && int.TryParse(e.Args[idx + 1], out var parsed))
+                mins = parsed;
+            bool ok = MemoryCleanerService.InstallOrUpdateScheduledTaskElevatedCore(mins);
+            Shutdown(ok ? 0 : 1);
+            return;
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--remove-ram-task", StringComparison.OrdinalIgnoreCase)))
+        {
+            bool ok = MemoryCleanerService.RemoveScheduledTaskElevatedCore();
+            Shutdown(ok ? 0 : 1);
+            return;
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--clean-ram", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                bool hasForceArg = e.Args.Any(a => string.Equals(a, "--force", StringComparison.OrdinalIgnoreCase));
+                bool force = hasForceArg || MemoryCleanerService.ConsumeForceFlag();
+                var cfgSvc = new ConfigService();
+                var cfg = cfgSvc.Config;
+                MemoryCleanerService.ExecuteDeepClean(
+                    skipFullscreen: !force && cfg.AutoCleanRamSkipFullscreen,
+                    minUsagePercent: force ? 0 : cfg.AutoCleanRamMinUsagePercent);
+            }
+            catch { }
+            Shutdown(0);
+            return;
+        }
+
         DispatcherUnhandledException += (_, args) =>
         {
+            DesktopIconService.RestoreNativeDesktopIconsIfHidden();
             LogError($"DispatcherUnhandledException: {args.Exception}");
             MessageBox.Show($"Lỗi: {args.Exception.Message}\n\nChi tiết đã lưu tại Data\\error.log", "MyDesktopWife", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
@@ -37,8 +80,17 @@ public partial class App : Application
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
+            DesktopIconService.RestoreNativeDesktopIconsIfHidden();
             LogError($"UnhandledException: {args.ExceptionObject}");
         };
+
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            DesktopIconService.RestoreNativeDesktopIconsIfHidden();
+        };
+
+        SessionEnding += OnSessionEnding;
+        Microsoft.Win32.SystemEvents.SessionEnding += SystemEvents_SessionEnding;
 
         try
         {
@@ -54,6 +106,11 @@ public partial class App : Application
             }
 
             _configService = new ConfigService();
+            if (DesktopIconService.HasHiddenMarkerFile()
+                && !(_configService.Config.WallpaperModeEnabled && _configService.Config.Wallpaper.DockDesktopIcons))
+            {
+                DesktopIconService.RestoreNativeDesktopIcons(force: true);
+            }
             _voiceService = new VoiceService();
             _reminderService = new ReminderService(_configService);
             _trayService = new TrayIconService();
@@ -69,9 +126,24 @@ public partial class App : Application
         }
     }
 
+    private void OnSessionEnding(object? sender, SessionEndingCancelEventArgs e)
+    {
+        _mainWindow?.PrepareForExit();
+        DesktopIconService.RestoreNativeDesktopIcons(force: true);
+    }
+
+    private void SystemEvents_SessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e)
+    {
+        _mainWindow?.PrepareForExit();
+        DesktopIconService.RestoreNativeDesktopIcons(force: true);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
-        _mainWindow?.DisposeWindows();
+        SessionEnding -= OnSessionEnding;
+        Microsoft.Win32.SystemEvents.SessionEnding -= SystemEvents_SessionEnding;
+        _mainWindow?.PrepareForExit();
+        DesktopIconService.RestoreNativeDesktopIcons(force: true);
         _reminderService?.Dispose();
         _voiceService?.Dispose();
         _trayService?.Dispose();

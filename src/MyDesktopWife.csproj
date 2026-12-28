@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MyDesktopWife</AssemblyName>
     <RootNamespace>MyDesktopWife</RootNamespace>
     <ApplicationIcon>..\Assets\Images\marian_app.ico</ApplicationIcon>

@@ -66,6 +66,8 @@ public sealed class ReminderService : IDisposable
         }
 
         // 2. Schedule reminders
+        if (!cfg.ScheduleReminderEnabled) return;
+
         var now = DateTime.Now;
         var currentHm = now.ToString("HH:mm");
         var today = now.ToString("yyyy-MM-dd");
@@ -73,7 +75,7 @@ public sealed class ReminderService : IDisposable
 
         foreach (var item in cfg.Schedules)
         {
-            if (!item.Enabled) continue;
+            if (!item.Enabled || item.IsCompletedToday) continue;
             if (!string.Equals(item.Time?.Trim(), currentHm, StringComparison.Ordinal)) continue;
             if (string.Equals(item.LastTriggeredDate, today, StringComparison.Ordinal)) continue;
 

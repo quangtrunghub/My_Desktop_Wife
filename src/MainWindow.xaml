@@ -27,8 +27,6 @@
                     <MenuItem Header="🔉 Giảm âm lượng (-10%)" Click="MenuVolumeDown_Click"/>
                     <MenuItem x:Name="MenuMute" Header="🔇 Tắt tiếng" IsCheckable="True" Click="MenuMute_Click"/>
                 </MenuItem>
-                <MenuItem Header="🔊 Tăng âm lượng (+10%)" Click="MenuVolumeUp_Click"/>
-                <MenuItem Header="🔉 Giảm âm lượng (-10%)" Click="MenuVolumeDown_Click"/>
                 <MenuItem x:Name="MenuSkinsRoot" Header="👗 Đổi nhân vật / trang phục"/>
                 <Separator/>
                 <MenuItem x:Name="MenuFlip" Header="↔️ Lật trái / phải" IsCheckable="True" Click="MenuFlip_Click"/>
@@ -36,7 +34,11 @@
                 <MenuItem x:Name="MenuShowHitbox" Header="🎯 Hiện khung Hitbox" IsCheckable="True" Click="MenuShowHitbox_Click"/>
                 <MenuItem Header="📍 Đặt về góc Taskbar" Click="MenuResetPos_Click"/>
                 <Separator/>
-                <MenuItem Header="👁️ Tạm ẩn Marian" Click="MenuHide_Click"/>
+                <MenuItem x:Name="MenuWallpaperMode" Header="🖼️ Hình nền động (Live Wallpaper)" IsCheckable="True" Click="MenuWallpaperMode_Click"/>
+                <MenuItem x:Name="MenuClockAlwaysOnTop" Header="📌 Đồng hồ luôn nổi (Màn chính)" IsCheckable="True" Click="MenuClockAlwaysOnTop_Click"/>
+                <MenuItem Header="🎠 Chọn Hình Nền (Carousel)" Click="MenuOpenCarousel_Click"/>
+                <Separator/>
+                <MenuItem Header="👁️ Tắt chế độ Pet nổi" Click="MenuHide_Click"/>
                 <MenuItem Header="❌ Thoát" Click="MenuExit_Click"/>
             </ContextMenu>
         </Grid.ContextMenu>
