@@ -28,9 +28,11 @@ public sealed class WallpaperHostForm : Form
     private const uint WS_CHILD = 0x40000000;
     private const uint WS_VISIBLE = 0x10000000;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
+    private const int WS_EX_TRANSPARENT = 0x00000020;
     private const int WS_EX_NOACTIVATE = 0x08000000;
 
     private const int WM_WINDOWPOSCHANGING = 0x0046;
+    private const int WM_DPICHANGED = 0x02E0;
     private const uint GW_HWNDPREV = 3;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOMOVE = 0x0002;
@@ -95,6 +97,9 @@ public sealed class WallpaperHostForm : Form
     [DllImport("user32.dll")]
     private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -103,13 +108,13 @@ public sealed class WallpaperHostForm : Form
 
     private readonly ConfigService _configService;
     private readonly ReminderService _reminderService;
+    private readonly Func<int>? _getPrimaryClockBottomPx;
     private readonly WinFormsWebView2 _webView;
     private readonly System.Windows.Forms.Timer _coverCheckTimer;
     private readonly System.Windows.Forms.Timer _widgetSyncTimer;
 
     private bool _viewerReady;
     private bool _isPaused;
-    private int _spectrumPending;
     private string? _lastWidgetPayload;
     private Rectangle _targetMonitorBounds;
     private IntPtr _desktopParentHwnd;
@@ -119,17 +124,22 @@ public sealed class WallpaperHostForm : Form
     public string MonitorDeviceName { get; }
     public bool IsPrimaryMonitor { get; private set; }
     public Rectangle TargetMonitorBounds => _targetMonitorBounds;
-    public bool NeedsAudioVisualizer => !IsDisposed && !_isPaused && _viewerReady && _configService.Config.Wallpaper.ShowVisualizer;
+    public IntPtr DesktopParentHwnd => _desktopParentHwnd;
 
     public event Action<WallpaperHostForm>? DesktopSingleClicked;
     public event Action<string>? ScheduleDoneToggled;
     public event Action<string, string>? ThemePaletteChanged;
-    public event Action? VisualizerDemandChanged;
 
     protected override bool ShowWithoutActivation => true;
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == WM_DPICHANGED)
+        {
+            // Keep exact physical monitor bounds managed by AttachToDesktop()
+            m.Result = IntPtr.Zero;
+            return;
+        }
         if (m.Msg == WM_WINDOWPOSCHANGING && _isRaisedDesktop && _defViewHwnd != IntPtr.Zero)
         {
             var wp = Marshal.PtrToStructure<WINDOWPOS>(m.LParam);
@@ -158,10 +168,12 @@ public sealed class WallpaperHostForm : Form
     public WallpaperHostForm(
         ConfigService configService,
         ReminderService reminderService,
-        string monitorDeviceName)
+        string monitorDeviceName,
+        Func<int>? getPrimaryClockBottomPx = null)
     {
         _configService = configService;
         _reminderService = reminderService;
+        _getPrimaryClockBottomPx = getPrimaryClockBottomPx;
         MonitorDeviceName = monitorDeviceName;
 
         AutoScaleMode = AutoScaleMode.None;
@@ -178,7 +190,7 @@ public sealed class WallpaperHostForm : Form
         };
         Controls.Add(_webView);
 
-        _coverCheckTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+        _coverCheckTimer = new System.Windows.Forms.Timer { Interval = 3500 };
         _coverCheckTimer.Tick += (_, _) =>
         {
             EnsureBelowDefView();
@@ -215,7 +227,7 @@ public sealed class WallpaperHostForm : Form
             core.SetVirtualHostNameToFolderMapping("gallery.local", _configService.WallpapersDir, CoreWebView2HostResourceAccessKind.Allow);
 
             core.WebMessageReceived += Core_WebMessageReceived;
-            core.Navigate($"https://app.local/Spine/wallpaper.html?v={DateTime.UtcNow.Ticks}");
+            core.Navigate($"https://app.local/Spine/wallpaper.html?v={ConfigService.GetAssetVersionStamp(Path.Combine("Spine", "wallpaper.html"))}");
 
             AttachToDesktop();
 
@@ -288,7 +300,7 @@ public sealed class WallpaperHostForm : Form
         SetWindowLong(Handle, GWL_STYLE, unchecked((int)style));
 
         int ex = GetWindowLong(Handle, GWL_EXSTYLE);
-        ex |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        ex |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
         SetWindowLong(Handle, GWL_EXSTYLE, ex);
 
         // Permanently disable Win32 input so desktop icons/clicks/drag NEVER get swallowed on any monitor
@@ -316,6 +328,22 @@ public sealed class WallpaperHostForm : Form
         UpdateAutoPauseState();
     }
 
+    public void OnSessionUnlocked()
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        bool parentInvalid = _desktopParentHwnd == IntPtr.Zero || !IsWindow(_desktopParentHwnd);
+        bool defViewInvalid = _isRaisedDesktop && (_defViewHwnd == IntPtr.Zero || !IsWindow(_defViewHwnd));
+        if (parentInvalid || defViewInvalid)
+        {
+            AttachToDesktop();
+        }
+        else
+        {
+            EnsureBelowDefView();
+            UpdateAutoPauseState();
+        }
+    }
+
     public void RefreshMonitorAndConfig(bool animateTransition = false)
     {
         AttachToDesktop();
@@ -334,30 +362,56 @@ public sealed class WallpaperHostForm : Form
 
         var screenMatch = Screen.AllScreens.FirstOrDefault(s =>
             string.Equals(s.DeviceName, MonitorDeviceName, StringComparison.OrdinalIgnoreCase));
-        var monBounds = screenMatch?.Bounds ?? _targetMonitorBounds;
-        var wa = screenMatch?.WorkingArea ?? monBounds;
+        Rectangle monBounds = _targetMonitorBounds;
+        Rectangle wa = _targetMonitorBounds;
+        double monitorDpiScale = 1.0;
+        DesktopIconDockWindow.DockLayoutMetrics dockLayout = default;
+        if (screenMatch != null)
+        {
+            var info = TaskbarLayoutHelper.GetLiveMonitorInfo(screenMatch);
+            monBounds = info.MonitorBounds;
+            wa = info.EffectiveWork;
+            monitorDpiScale = info.ScaleX;
+            dockLayout = DesktopIconDockWindow.ComputeDockLayout(info);
+        }
         bool hasIconDock = IsPrimaryMonitor && wp.DockDesktopIcons;
         bool showClock = IsPrimaryMonitor && wp.ShowClock && !wp.ClockAlwaysOnTop;
         bool reserveClockSpace = IsPrimaryMonitor && wp.ShowClock
             && (!wp.ClockAlwaysOnTop || (!wp.ClockOverlayLeft.HasValue && !wp.ClockOverlayTop.HasValue));
+        int clockBottomPx = (IsPrimaryMonitor && reserveClockSpace && wp.ClockAlwaysOnTop)
+            ? (_getPrimaryClockBottomPx?.Invoke() ?? 0)
+            : 0;
 
-        DesktopIconDockWindow.DockLayoutMetrics dockLayout = default;
-        if (screenMatch != null)
-        {
-            dockLayout = DesktopIconDockWindow.ComputeDockLayout(screenMatch);
-        }
-
-        int dockWidthPx = screenMatch != null ? dockLayout.PhysWidth : (int)Math.Round(wa.Width * 0.56);
-        double dockCenterOffsetXPx = screenMatch != null
-            ? (dockLayout.PhysLeft - monBounds.Left) + dockLayout.PhysWidth * 0.5
-            : (wa.Left - monBounds.Left) + wa.Width * 0.5;
         int dockTopFromBottomPx = screenMatch != null
             ? Math.Max(0, monBounds.Bottom - dockLayout.PhysTop)
             : Math.Max(0, monBounds.Bottom - wa.Bottom);
 
-        string? bgUrl = item != null
-            ? $"https://gallery.local/{Uri.EscapeDataString(item.FileName)}"
-            : null;
+        string? bgUrl = null;
+        if (item != null)
+        {
+            if (!item.IsVideo)
+            {
+                var cachedScaled = _configService.TryGetCachedDisplayScaledWallpaper(item, monBounds.Width, monBounds.Height);
+                if (!string.IsNullOrEmpty(cachedScaled))
+                {
+                    bgUrl = $"https://gallery.local/.scaled/{Uri.EscapeDataString(cachedScaled)}";
+                }
+                else
+                {
+                    // Serve original immediately (0ms UI latency, Chromium applies EXIF natively)
+                    // and pre-generate the display-scaled cache in the background for next launch!
+                    bgUrl = $"https://gallery.local/{Uri.EscapeDataString(item.FileName)}";
+                    var bgItem = item;
+                    int tw = monBounds.Width;
+                    int th = monBounds.Height;
+                    _ = Task.Run(() => _configService.EnsureDisplayScaledWallpaper(bgItem, tw, th));
+                }
+            }
+            else
+            {
+                bgUrl = $"https://gallery.local/{Uri.EscapeDataString(item.FileName)}";
+            }
+        }
 
         var payload = JsonSerializer.Serialize(new
         {
@@ -372,19 +426,17 @@ public sealed class WallpaperHostForm : Form
             clockOpacity = wp.ClockOpacity,
             clockScale = wp.ClockScale,
             showSchedule = wp.ShowSchedule,
-            showVisualizer = wp.ShowVisualizer,
-            visualizerStyle = wp.VisualizerStyle,
             hasIconDock,
             monitorWidthPx = monBounds.Width,
             monitorHeightPx = monBounds.Height,
+            monitorDpiScale,
+            clockBottomPx,
             workLeftPx = wa.Left - monBounds.Left,
             workTopPx = wa.Top - monBounds.Top,
             workRightInsetPx = Math.Max(0, monBounds.Right - wa.Right),
             workBottomInsetPx = Math.Max(0, monBounds.Bottom - wa.Bottom),
             workWidthPx = wa.Width,
             workHeightPx = wa.Height,
-            dockWidthPx,
-            dockCenterOffsetXPx,
             dockTopFromBottomPx,
             dynamicThemeEnabled = wp.DynamicThemeEnabled,
             animate = animateTransition
@@ -392,7 +444,6 @@ public sealed class WallpaperHostForm : Form
 
         _ = _webView.CoreWebView2.ExecuteScriptAsync($"window.wallpaperApi && window.wallpaperApi.applyState({payload});");
         SyncActiveTimers();
-        VisualizerDemandChanged?.Invoke();
     }
 
     public void PushWidgetData(bool force = false)
@@ -426,7 +477,7 @@ public sealed class WallpaperHostForm : Form
         if (!force && string.Equals(payload, _lastWidgetPayload, StringComparison.Ordinal)) return;
         _lastWidgetPayload = payload;
 
-        _ = _webView.CoreWebView2.ExecuteScriptAsync($"window.wallpaperApi && window.wallpaperApi.updateWidgets({payload});");
+        _webView.CoreWebView2.PostWebMessageAsString("W:" + payload);
     }
 
     private void UpdateAutoPauseState()
@@ -443,8 +494,12 @@ public sealed class WallpaperHostForm : Form
     private void SyncActiveTimers()
     {
         if (IsDisposed) return;
-        bool wantWidgets = !_isPaused && _configService.Config.Wallpaper.ShowSchedule;
-        _widgetSyncTimer.Interval = _configService.Config.WaterReminderEnabled ? 5000 : 30000;
+        var cfg = _configService.Config;
+        bool anyWidgetActive = cfg.ScheduleReminderEnabled || cfg.WaterReminderEnabled;
+        bool wantWidgets = !_isPaused && cfg.Wallpaper.ShowSchedule && anyWidgetActive;
+        _widgetSyncTimer.Interval = cfg.WaterReminderEnabled
+            ? (IsPrimaryMonitor ? 5000 : 10000)
+            : 30000;
         if (_widgetSyncTimer.Enabled != wantWidgets) _widgetSyncTimer.Enabled = wantWidgets;
     }
 
@@ -458,30 +513,11 @@ public sealed class WallpaperHostForm : Form
         }
         SyncActiveTimers();
         if (!paused) PushWidgetData();
-        VisualizerDemandChanged?.Invoke();
-    }
-
-    public void PushSpectrumMessage(string msg)
-    {
-        if (!NeedsAudioVisualizer || !IsHandleCreated) return;
-        if (Interlocked.Exchange(ref _spectrumPending, 1) != 0) return;
-        try
-        {
-            BeginInvoke(() =>
-            {
-                Volatile.Write(ref _spectrumPending, 0);
-                if (!NeedsAudioVisualizer || _webView.CoreWebView2 == null) return;
-                _webView.CoreWebView2.PostWebMessageAsString(msg);
-            });
-        }
-        catch
-        {
-            Volatile.Write(ref _spectrumPending, 0);
-        }
     }
 
     public void HandleDesktopClickAtScreenPoint(int screenX, int screenY)
     {
+        if (_isPaused) UpdateAutoPauseState();
         if (_isPaused || !_viewerReady || _webView.CoreWebView2 == null) return;
         if (!_targetMonitorBounds.Contains(screenX, screenY)) return;
         double nx = Math.Clamp((screenX - _targetMonitorBounds.Left) / (double)Math.Max(1, _targetMonitorBounds.Width), 0.0, 1.0);

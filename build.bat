@@ -9,7 +9,7 @@ if exist "%STAGE%" rmdir /s /q "%STAGE%"
 if exist "%ROOT%\src\bin" rmdir /s /q "%ROOT%\src\bin"
 if exist "%ROOT%\src\obj" rmdir /s /q "%ROOT%\src\obj"
 
-dotnet publish "%ROOT%\src\MyDesktopWife.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false -o "%STAGE%"
+dotnet publish "%ROOT%\src\MyDesktopWife.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=none -p:DebugSymbols=false -o "%STAGE%"
 if errorlevel 1 (
     echo Build failed!
     pause

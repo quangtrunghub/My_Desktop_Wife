@@ -28,11 +28,7 @@ public partial class DesktopIconDockWindow : Window
     private static readonly IntPtr HWND_BOTTOM = new(1);
     private static readonly IntPtr HWND_TOP = new(0);
 
-    private const uint MONITOR_DEFAULTTONEAREST = 2;
-    private const int MDT_EFFECTIVE_DPI = 0;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT { public int X, Y; }
+    private const int VK_LBUTTON = 0x01;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WINDOWPOS
@@ -47,12 +43,6 @@ public partial class DesktopIconDockWindow : Window
     }
 
     [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
-
-    [DllImport("shcore.dll")]
-    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
-
-    [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
     [DllImport("user32.dll")]
@@ -63,6 +53,9 @@ public partial class DesktopIconDockWindow : Window
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
@@ -81,13 +74,16 @@ public partial class DesktopIconDockWindow : Window
     private readonly DispatcherTimer _zOrderTimer;
     private readonly DispatcherTimer _holdDragTimer;
     private readonly DispatcherTimer _autoScrollTimer;
+    private readonly DispatcherTimer _dragWatchTimer;
     private readonly ObservableCollection<DesktopIconItem> _items = new();
 
     public bool AllowClose { get; set; }
+    public event Action? EffectiveWorkAreaChanged;
 
     public readonly record struct DockLayoutMetrics(
         double DockWidthDip,
         double DockHeightDip,
+        double DockScale,
         double GapAboveBottomDip,
         double ScaleX,
         double ScaleY,
@@ -99,6 +95,9 @@ public partial class DesktopIconDockWindow : Window
     private IntPtr _hwnd;
     private IntPtr _lastForegroundHwnd;
     private System.Windows.Forms.Screen? _lastScreen;
+    private System.Drawing.Rectangle _lastEffectiveWork;
+    private System.Drawing.Rectangle _lastAppliedPhysBounds;
+    private double _lastAppliedDockScale = 1.0;
     private bool _isRepositioning;
     private readonly StringBuilder _clsBuf = new(64);
     private bool _desktopForeground;
@@ -111,6 +110,7 @@ public partial class DesktopIconDockWindow : Window
     private bool _isDraggingIcon;
     private int _dragStartIndex = -1;
     private int _dragCurrentIndex = -1;
+    private int _refreshVersion;
     private double _autoScrollSpeed;
 
     private double _targetScrollX;
@@ -142,7 +142,7 @@ public partial class DesktopIconDockWindow : Window
 
         _iconService.DesktopFilesChanged += () => Dispatcher.BeginInvoke(RefreshIcons);
 
-        _zOrderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(750) };
+        _zOrderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
         _zOrderTimer.Tick += ZOrderTimer_Tick;
 
         _holdDragTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
@@ -151,7 +151,15 @@ public partial class DesktopIconDockWindow : Window
         _autoScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(24) };
         _autoScrollTimer.Tick += AutoScrollTimer_Tick;
 
+        _dragWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        _dragWatchTimer.Tick += DragWatchTimer_Tick;
+
         SizeChanged += (_, _) => UpdateScrollIndicators();
+        Deactivated += (_, _) =>
+        {
+            if (_isDraggingIcon) EndIconDrag(commit: true);
+            ClearSelection();
+        };
         SourceInitialized += OnSourceInitialized;
         Loaded += (_, _) =>
         {
@@ -164,6 +172,7 @@ public partial class DesktopIconDockWindow : Window
             _zOrderTimer.Stop();
             _holdDragTimer.Stop();
             _autoScrollTimer.Stop();
+            _dragWatchTimer.Stop();
             StopScrollAnimation();
         };
     }
@@ -218,6 +227,26 @@ public partial class DesktopIconDockWindow : Window
     {
         if (!IsVisible || _hwnd == IntPtr.Zero) return;
 
+        // Re-hide native desktop icons if Explorer or another process re-showed them while Dock is active
+        if (!AllowClose && DesktopIconService.IsAnyNativeIconListVisible())
+        {
+            DesktopIconService.SetNativeDesktopIconsVisible(false);
+        }
+
+        // Track Taskbar auto-hide / position / work-area changes cleanly
+        var primary = System.Windows.Forms.Screen.PrimaryScreen ?? System.Windows.Forms.Screen.AllScreens[0];
+        var info = TaskbarLayoutHelper.GetLiveMonitorInfo(primary);
+        var desiredInterval = info.IsTaskbarAutoHide ? TimeSpan.FromMilliseconds(450) : TimeSpan.FromMilliseconds(1000);
+        if (_zOrderTimer.Interval != desiredInterval)
+        {
+            _zOrderTimer.Interval = desiredInterval;
+        }
+        if (!_lastEffectiveWork.IsEmpty && info.EffectiveWork != _lastEffectiveWork)
+        {
+            PositionOnMonitor(primary, force: true);
+            EffectiveWorkAreaChanged?.Invoke();
+        }
+
         IntPtr fg = GetForegroundWindow();
         if (fg == _lastForegroundHwnd) return;
         _lastForegroundHwnd = fg;
@@ -254,46 +283,33 @@ public partial class DesktopIconDockWindow : Window
         SetWindowPos(_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
-    private static (double ScaleX, double ScaleY) GetMonitorDpiScale(System.Windows.Forms.Screen screen)
-    {
-        try
-        {
-            var pt = new POINT
-            {
-                X = screen.Bounds.Left + screen.Bounds.Width / 2,
-                Y = screen.Bounds.Top + screen.Bounds.Height / 2
-            };
-            IntPtr hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-            if (hmon != IntPtr.Zero && GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, out uint dpiX, out uint dpiY) == 0 && dpiX > 0 && dpiY > 0)
-            {
-                return (dpiX / 96.0, dpiY / 96.0);
-            }
-        }
-        catch { }
-        return (1.0, 1.0);
-    }
-
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
         if (_lastScreen != null && !_isRepositioning)
         {
             var screen = _lastScreen;
-            Dispatcher.BeginInvoke(() => PositionOnMonitor(screen));
+            Dispatcher.BeginInvoke(() => PositionOnMonitor(screen, force: true));
         }
     }
 
     public static DockLayoutMetrics ComputeDockLayout(System.Windows.Forms.Screen screen)
+        => ComputeDockLayout(TaskbarLayoutHelper.GetLiveMonitorInfo(screen));
+
+    internal static DockLayoutMetrics ComputeDockLayout(MonitorLayoutInfo info)
     {
-        var (scaleX, scaleY) = GetMonitorDpiScale(screen);
-        var wa = screen.WorkingArea;
+        var scaleX = info.ScaleX;
+        var scaleY = info.ScaleY;
+        var wa = info.EffectiveWork;
 
         double workWDip = Math.Max(360, wa.Width / scaleX);
         double workHDip = Math.Max(240, wa.Height / scaleY);
-        double minW = Math.Min(420, workWDip * 0.78);
-        double maxW = Math.Min(1520, workWDip * 0.74);
-        double dockWDip = Math.Clamp(Math.Round(workWDip * 0.56), minW, Math.Max(minW, maxW));
-        const double dockHDip = 60.0;
+        double refW = Math.Min(workWDip, workHDip * 1.78);
+        double dockScale = Math.Round(Math.Clamp(1.0 + (refW - 1460.0) / 2900.0, 0.95, 1.30), 3);
+        double dockHDip = Math.Round(60.0 * dockScale);
+        double minW = Math.Min(420 * dockScale, workWDip * 0.80);
+        double maxW = Math.Min(1620, workWDip * 0.75);
+        double dockWDip = Math.Clamp(Math.Round(workWDip * 0.58), minW, Math.Max(minW, maxW));
         double gapAboveBottomDip = Math.Clamp(Math.Round(workHDip * 0.02), 14, 24);
 
         int physW = (int)Math.Round(dockWDip * scaleX);
@@ -301,17 +317,32 @@ public partial class DesktopIconDockWindow : Window
         int physLeft = wa.Left + (wa.Width - physW) / 2;
         int physTop = wa.Bottom - physH - (int)Math.Round(gapAboveBottomDip * scaleY);
 
-        return new DockLayoutMetrics(dockWDip, dockHDip, gapAboveBottomDip, scaleX, scaleY, physLeft, physTop, physW, physH);
+        return new DockLayoutMetrics(dockWDip, dockHDip, dockScale, gapAboveBottomDip, scaleX, scaleY, physLeft, physTop, physW, physH);
     }
 
-    public void PositionOnMonitor(System.Windows.Forms.Screen screen)
+    public void PositionOnMonitor(System.Windows.Forms.Screen screen, bool force = false)
     {
         if (_isRepositioning) return;
         _isRepositioning = true;
         try
         {
             _lastScreen = screen;
-            var m = ComputeDockLayout(screen);
+            var info = TaskbarLayoutHelper.GetLiveMonitorInfo(screen);
+            var m = ComputeDockLayout(info);
+            _lastEffectiveWork = info.EffectiveWork;
+
+            var physRect = new System.Drawing.Rectangle(m.PhysLeft, m.PhysTop, m.PhysWidth, m.PhysHeight);
+            if (!force && _hwnd != IntPtr.Zero && physRect == _lastAppliedPhysBounds
+                && Math.Abs(m.DockScale - _lastAppliedDockScale) <= 0.002)
+                return;
+
+            if (Math.Abs(m.DockScale - _lastAppliedDockScale) > 0.002)
+            {
+                _lastAppliedDockScale = m.DockScale;
+                var st = new ScaleTransform(m.DockScale, m.DockScale);
+                st.Freeze();
+                DockRoot.LayoutTransform = st;
+            }
 
             // Set DIP bounds (works before Show() so HWND spawns directly at target monitor DPI)
             Width = m.DockWidthDip;
@@ -323,6 +354,7 @@ public partial class DesktopIconDockWindow : Window
             {
                 SetWindowPos(_hwnd, _desktopForeground ? HWND_TOP : HWND_BOTTOM, m.PhysLeft, m.PhysTop, m.PhysWidth, m.PhysHeight, SWP_NOACTIVATE);
             }
+            _lastAppliedPhysBounds = physRect;
 
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, UpdateScrollIndicators);
         }
@@ -335,32 +367,50 @@ public partial class DesktopIconDockWindow : Window
     public void RefreshIcons()
     {
         if (_isDraggingIcon) EndIconDrag(commit: true);
-        _selectedItem = null;
-        var list = _iconService.LoadDesktopItems();
+        int ver = Interlocked.Increment(ref _refreshVersion);
+        var savedOrder = _getIconOrder?.Invoke()?.ToList();
 
-        var savedOrder = _getIconOrder?.Invoke();
-        if (savedOrder != null && savedOrder.Count > 0)
+        // Run on a background STA thread: Windows Shell .url shortcut icon handlers require STA!
+        var worker = new Thread(() =>
         {
-            var orderMap = new Dictionary<string, int>(savedOrder.Count, StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < savedOrder.Count; i++)
+            try
             {
-                if (!orderMap.ContainsKey(savedOrder[i]))
-                    orderMap[savedOrder[i]] = i;
-            }
-            list = list
-                .Select((item, origIdx) => (Item: item, Rank: orderMap.TryGetValue(item.OrderKey, out var r) ? r : int.MaxValue, OrigIdx: origIdx))
-                .OrderBy(x => x.Rank)
-                .ThenBy(x => x.OrigIdx)
-                .Select(x => x.Item)
-                .ToList();
-        }
+                var list = _iconService.LoadDesktopItems();
+                if (savedOrder != null && savedOrder.Count > 0)
+                {
+                    var orderMap = new Dictionary<string, int>(savedOrder.Count, StringComparer.OrdinalIgnoreCase);
+                    for (int i = 0; i < savedOrder.Count; i++)
+                    {
+                        if (!orderMap.ContainsKey(savedOrder[i]))
+                            orderMap[savedOrder[i]] = i;
+                    }
+                    list = list
+                        .Select((item, origIdx) => (Item: item, Rank: orderMap.TryGetValue(item.OrderKey, out var r) ? r : int.MaxValue, OrigIdx: origIdx))
+                        .OrderBy(x => x.Rank)
+                        .ThenBy(x => x.OrigIdx)
+                        .Select(x => x.Item)
+                        .ToList();
+                }
 
-        _items.Clear();
-        foreach (var item in list)
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (ver != Volatile.Read(ref _refreshVersion) || !IsLoaded || _isDraggingIcon) return;
+                    _selectedItem = null;
+                    _items.Clear();
+                    foreach (var item in list)
+                    {
+                        _items.Add(item);
+                    }
+                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, UpdateScrollIndicators);
+                });
+            }
+            catch { }
+        })
         {
-            _items.Add(item);
-        }
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, UpdateScrollIndicators);
+            IsBackground = true
+        };
+        worker.SetApartmentState(ApartmentState.STA);
+        worker.Start();
     }
 
     private void Dock_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -495,18 +545,50 @@ public partial class DesktopIconDockWindow : Window
         UpdateScrollIndicators();
     }
 
+    private void ClearAllDraggingFlags()
+    {
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (_items[i].IsDragging) _items[i].IsDragging = false;
+        }
+    }
+
+    private void ClearSelection()
+    {
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (_items[i].IsSelected) _items[i].IsSelected = false;
+        }
+        _selectedItem = null;
+    }
+
+    private void DragWatchTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_isDraggingIcon)
+        {
+            _dragWatchTimer.Stop();
+            return;
+        }
+        if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0)
+        {
+            EndIconDrag(commit: true);
+        }
+    }
+
     private void BeginIconDrag(DesktopIconItem item)
     {
         int idx = _items.IndexOf(item);
         if (idx < 0 || _items.Count <= 1) return;
 
         StopScrollAnimation();
+        ClearAllDraggingFlags();
         _isDraggingIcon = true;
         _dragStartIndex = idx;
         _dragCurrentIndex = idx;
         item.IsDragging = true;
         Cursor = Cursors.SizeWE;
-        DockRoot.CaptureMouse();
+        CaptureMouse();
+        _dragWatchTimer.Start();
     }
 
     private void UpdateDragAtMousePosition(Point posInScroller)
@@ -546,17 +628,18 @@ public partial class DesktopIconDockWindow : Window
     {
         _holdDragTimer.Stop();
         _autoScrollTimer.Stop();
+        _dragWatchTimer.Stop();
         _autoScrollSpeed = 0;
 
-        if (_isDraggingIcon)
+        bool wasDragging = _isDraggingIcon;
+        if (wasDragging)
         {
             _isDraggingIcon = false;
-            if (DockRoot.IsMouseCaptured) DockRoot.ReleaseMouseCapture();
+            if (IsMouseCaptured) ReleaseMouseCapture();
             Cursor = Cursors.Arrow;
 
             if (_pressedItem != null)
             {
-                _pressedItem.IsDragging = false;
                 if (!commit && _dragCurrentIndex >= 0 && _dragStartIndex >= 0 && _dragCurrentIndex != _dragStartIndex)
                 {
                     _items.Move(_dragCurrentIndex, _dragStartIndex);
@@ -568,6 +651,9 @@ public partial class DesktopIconDockWindow : Window
             }
         }
 
+        ClearAllDraggingFlags();
+        if (wasDragging) ClearSelection();
+
         _pressedItem = null;
         _dragStartIndex = -1;
         _dragCurrentIndex = -1;
@@ -575,28 +661,33 @@ public partial class DesktopIconDockWindow : Window
 
     private void Dock_PreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (_pressedItem == null) return;
-
-        if (!_isDraggingIcon)
+        if (_isDraggingIcon)
         {
             if (e.LeftButton != MouseButtonState.Pressed)
             {
-                _holdDragTimer.Stop();
-                _pressedItem = null;
+                EndIconDrag(commit: true);
                 return;
             }
-
-            var pos = e.GetPosition(DockRoot);
-            double dist = Math.Abs(pos.X - _pressPos.X) + Math.Abs(pos.Y - _pressPos.Y);
-            if (dist >= 14 && (DateTime.UtcNow - _pressUtc).TotalMilliseconds >= 100)
-            {
-                _holdDragTimer.Stop();
-                BeginIconDrag(_pressedItem);
-            }
+            UpdateDragAtMousePosition(e.GetPosition(IconScroller));
             return;
         }
 
-        UpdateDragAtMousePosition(e.GetPosition(IconScroller));
+        if (_pressedItem == null) return;
+
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            _holdDragTimer.Stop();
+            _pressedItem = null;
+            return;
+        }
+
+        var pos = e.GetPosition(DockRoot);
+        double dist = Math.Abs(pos.X - _pressPos.X) + Math.Abs(pos.Y - _pressPos.Y);
+        if (dist >= 14 && (DateTime.UtcNow - _pressUtc).TotalMilliseconds >= 100)
+        {
+            _holdDragTimer.Stop();
+            BeginIconDrag(_pressedItem);
+        }
     }
 
     private void Dock_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -619,11 +710,9 @@ public partial class DesktopIconDockWindow : Window
     {
         if (sender is Border border && border.Tag is DesktopIconItem item)
         {
+            if (_isDraggingIcon) EndIconDrag(commit: true);
             _holdDragTimer.Stop();
-            if (_selectedItem != null && !ReferenceEquals(_selectedItem, item))
-            {
-                _selectedItem.IsSelected = false;
-            }
+            ClearSelection();
             _selectedItem = item;
             item.IsSelected = true;
             Focus();

@@ -23,8 +23,6 @@ public partial class ManagerWindow : Window
     private bool _isBatchRenaming;
     private bool _keyVisible;
     private string? _statusOverrideText;
-    private int _ramTickCount;
-    private bool _ramTaskInstalled;
 
     public ManagerWindow(
         MainWindow mainWindow,
@@ -46,15 +44,7 @@ public partial class ManagerWindow : Window
         RefreshScheduleList();
 
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _uiTimer.Tick += (_, _) =>
-        {
-            UpdateWaterCountdownText();
-            if (++_ramTickCount >= 2)
-            {
-                _ramTickCount = 0;
-                UpdateRamStatusText();
-            }
-        };
+        _uiTimer.Tick += (_, _) => UpdateWaterCountdownText();
         _uiTimer.Start();
 
         Closed += (_, _) => _uiTimer.Stop();
@@ -85,9 +75,9 @@ public partial class ManagerWindow : Window
 
         WpVizStyleCombo.ItemsSource = new[]
         {
-            new KeyValuePair<string, string>("mirror", "🦋 Đối xứng từ giữa (Khuyên dùng)"),
-            new KeyValuePair<string, string>("bars", "📊 Cava chuẩn (Trái → Phải)"),
-            new KeyValuePair<string, string>("wave", "🌊 Sóng cong mượt (Lofi Wave)")
+            new KeyValuePair<string, string>("wave", "🌊 Sóng Lofi mượt (Lofi Wave)"),
+            new KeyValuePair<string, string>("ribbon", "✨ Dải lụa ánh sáng (Silk Ribbon)"),
+            new KeyValuePair<string, string>("aurora", "🌌 Sóng giao thoa (Aurora Wave)")
         };
         WpVizStyleCombo.DisplayMemberPath = "Value";
         WpVizStyleCombo.SelectedValuePath = "Key";
@@ -100,17 +90,6 @@ public partial class ManagerWindow : Window
         };
         WpFpsCombo.DisplayMemberPath = "Value";
         WpFpsCombo.SelectedValuePath = "Key";
-
-        RamThresholdCombo.ItemsSource = new[]
-        {
-            new KeyValuePair<int, string>(0, "Luôn dọn theo chu kỳ"),
-            new KeyValuePair<int, string>(60, "Chỉ dọn khi ≥ 60%"),
-            new KeyValuePair<int, string>(70, "Chỉ dọn khi ≥ 70%"),
-            new KeyValuePair<int, string>(80, "Chỉ dọn khi ≥ 80%"),
-            new KeyValuePair<int, string>(85, "Chỉ dọn khi ≥ 85%")
-        };
-        RamThresholdCombo.DisplayMemberPath = "Value";
-        RamThresholdCombo.SelectedValuePath = "Key";
     }
 
     private void TryLoadWindowIcon()
@@ -205,14 +184,6 @@ public partial class ManagerWindow : Window
             AutoHideFsCheck.IsChecked = cfg.AutoHideFullscreen;
             StartWithWindowsCheck.IsChecked = StartupService.IsEnabled();
 
-            // Auto Deep RAM Cleaner
-            _ramTaskInstalled = MemoryCleanerService.IsScheduledTaskInstalled();
-            AutoCleanRamCheck.IsChecked = cfg.AutoCleanRamEnabled || _ramTaskInstalled;
-            AutoCleanRamSkipFsCheck.IsChecked = cfg.AutoCleanRamSkipFullscreen;
-            RamIntervalBox.Text = cfg.AutoCleanRamIntervalMinutes.ToString();
-            RamThresholdCombo.SelectedValue = cfg.AutoCleanRamMinUsagePercent;
-            UpdateRamStatusText();
-
             // Dual mode & Hyprland Live Wallpaper controls
             PetModeCheck.IsChecked = cfg.PetModeEnabled;
             WallpaperModeCheck.IsChecked = cfg.WallpaperModeEnabled;
@@ -226,12 +197,7 @@ public partial class ManagerWindow : Window
                 "clean" => "clean",
                 _ => "video"
             };
-            WpVizStyleCombo.SelectedValue = wp.VisualizerStyle?.ToLowerInvariant() switch
-            {
-                "bars" => "bars",
-                "wave" => "wave",
-                _ => "mirror"
-            };
+            WpVizStyleCombo.SelectedValue = WallpaperConfig.NormalizeVisualizerStyle(wp.VisualizerStyle);
             WpClockTopMostCheck.IsChecked = wp.ClockAlwaysOnTop;
             var clkOpPct = Math.Round(Math.Clamp(wp.ClockOpacity <= 0 ? 0.68 : wp.ClockOpacity, 0.20, 1.00) * 100);
             WpClockOpacitySlider.Value = clkOpPct;
@@ -617,152 +583,6 @@ public partial class ManagerWindow : Window
     private void ResetPosition_Click(object sender, RoutedEventArgs e)
     {
         _mainWindow.SnapToTaskbarCorner();
-    }
-
-    // --- Auto Deep RAM Cleaner Handlers ---
-    public void UpdateRamStatusText()
-    {
-        if (RamLiveStatusText == null || RamLastCleanText == null) return;
-        var snap = MemoryCleanerService.GetMemorySnapshot();
-        RamLiveStatusText.Text = $"RAM: {snap.UsagePercent}% • Còn trống {snap.AvailableMb:N0} MB / {snap.TotalMb:N0} MB";
-
-        if (RamAdminStatusText != null)
-        {
-            if (_ramTaskInstalled)
-            {
-                RamAdminStatusText.Text = $"✅ Đã kích hoạt quyền Admin (tự dọn sâu mỗi {_configService.Config.AutoCleanRamIntervalMinutes}p & bấm tay không hỏi UAC)";
-                RamAdminStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7BE4B5"));
-            }
-            else
-            {
-                RamAdminStatusText.Text = "⚠️ Chưa kích hoạt quyền Admin — tích bật hoặc bấm Dọn sâu ngay để duyệt UAC đúng 1 lần duy nhất";
-                RamAdminStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F0C987"));
-            }
-        }
-
-        var last = MemoryCleanerService.LoadLastReport();
-        if (last == null || string.IsNullOrWhiteSpace(last.Timestamp))
-        {
-            RamLastCleanText.Text = "Chưa dọn lần nào";
-        }
-        else if (last.Skipped)
-        {
-            RamLastCleanText.Text = $"Lần cuối ({last.Timestamp}): Bỏ qua ({last.Reason})";
-        }
-        else
-        {
-            var mode = last.PurgedStandby ? "Dọn sâu" : "Dọn nhẹ";
-            RamLastCleanText.Text = $"Lần cuối ({last.Timestamp}): {mode} • +{last.FreedMb:N0} MB ({last.BeforePercent}% → {last.AfterPercent}%)";
-        }
-    }
-
-    private int ReadRamIntervalMinutes()
-    {
-        if (int.TryParse(RamIntervalBox.Text.Trim(), out var mins))
-            return Math.Clamp(mins, 5, 240);
-        return Math.Clamp(_configService.Config.AutoCleanRamIntervalMinutes, 5, 240);
-    }
-
-    private void AutoCleanRamCheck_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_isSyncing) return;
-        bool enable = AutoCleanRamCheck.IsChecked == true;
-        int mins = ReadRamIntervalMinutes();
-        _configService.Config.AutoCleanRamIntervalMinutes = mins;
-        RamIntervalBox.Text = mins.ToString();
-
-        bool ok = enable
-            ? MemoryCleanerService.InstallOrUpdateScheduledTask(mins)
-            : MemoryCleanerService.RemoveScheduledTask();
-
-        if (ok)
-        {
-            _ramTaskInstalled = enable;
-            _configService.Config.AutoCleanRamEnabled = enable;
-            _configService.Save();
-        }
-        else
-        {
-            _isSyncing = true;
-            AutoCleanRamCheck.IsChecked = _ramTaskInstalled;
-            _isSyncing = false;
-        }
-        UpdateRamStatusText();
-    }
-
-    private void AutoCleanRamOption_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_isSyncing) return;
-        _configService.Config.AutoCleanRamSkipFullscreen = AutoCleanRamSkipFsCheck.IsChecked == true;
-        _configService.Save();
-    }
-
-    private void RamPreset_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out var mins))
-        {
-            RamIntervalBox.Text = mins.ToString();
-            _configService.Config.AutoCleanRamIntervalMinutes = mins;
-            _configService.Save();
-            if (_ramTaskInstalled && MemoryCleanerService.InstallOrUpdateScheduledTask(mins))
-                UpdateRamStatusText();
-        }
-    }
-
-    private void RamIntervalBox_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_isSyncing) return;
-        int mins = ReadRamIntervalMinutes();
-        RamIntervalBox.Text = mins.ToString();
-        _configService.Config.AutoCleanRamIntervalMinutes = mins;
-        _configService.Save();
-    }
-
-    private void RamApplyTask_Click(object sender, RoutedEventArgs e)
-    {
-        int mins = ReadRamIntervalMinutes();
-        RamIntervalBox.Text = mins.ToString();
-        _configService.Config.AutoCleanRamIntervalMinutes = mins;
-        _configService.Save();
-
-        if (MemoryCleanerService.InstallOrUpdateScheduledTask(mins))
-        {
-            _ramTaskInstalled = true;
-            _configService.Config.AutoCleanRamEnabled = true;
-            _configService.Save();
-            _isSyncing = true;
-            AutoCleanRamCheck.IsChecked = true;
-            _isSyncing = false;
-        }
-        UpdateRamStatusText();
-    }
-
-    private void RamThresholdCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_isSyncing || _configService == null) return;
-        if (RamThresholdCombo.SelectedValue is int pct)
-        {
-            _configService.Config.AutoCleanRamMinUsagePercent = pct;
-            _configService.Save();
-        }
-    }
-
-    private async void RamCleanNow_Click(object sender, RoutedEventArgs e)
-    {
-        RamCleanNowBtn.IsEnabled = false;
-        try
-        {
-            await _mainWindow.CleanRamNowFromUiAsync();
-        }
-        finally
-        {
-            _ramTaskInstalled = MemoryCleanerService.IsScheduledTaskInstalled();
-            _isSyncing = true;
-            AutoCleanRamCheck.IsChecked = _ramTaskInstalled;
-            _isSyncing = false;
-            RamCleanNowBtn.IsEnabled = true;
-            UpdateRamStatusText();
-        }
     }
 
     // --- Dual Mode & Live Wallpaper Handlers ---

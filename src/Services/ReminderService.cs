@@ -17,6 +17,7 @@ public sealed class ReminderService : IDisposable
     private readonly ConfigService _configService;
     private readonly DispatcherTimer _tickTimer;
     private DateTime _nextWaterReminderUtc;
+    private int _lastCheckedMinuteKey = -1;
 
     public event Action<string, string>? WaterReminderTriggered;       // (title, message)
     public event Action<ScheduleItem>? ScheduleReminderTriggered;      // (schedule)
@@ -65,10 +66,14 @@ public sealed class ReminderService : IDisposable
             TriggerWaterNow();
         }
 
-        // 2. Schedule reminders
+        // 2. Schedule reminders (throttled to once per calendar minute)
         if (!cfg.ScheduleReminderEnabled) return;
 
         var now = DateTime.Now;
+        int minuteKey = now.Year * 1000000 + now.DayOfYear * 10000 + now.Hour * 100 + now.Minute;
+        if (minuteKey == _lastCheckedMinuteKey) return;
+        _lastCheckedMinuteKey = minuteKey;
+
         var currentHm = now.ToString("HH:mm");
         var today = now.ToString("yyyy-MM-dd");
         var changed = false;

@@ -55,12 +55,6 @@ public sealed class AppConfig
     // Bật / Tắt toàn bộ nhắc lịch trình
     public bool ScheduleReminderEnabled { get; set; } = true;
 
-    // Tự động dọn sâu RAM (chu kỳ tùy chỉnh qua Windows Scheduled Task)
-    public bool AutoCleanRamEnabled { get; set; } = false;
-    public int AutoCleanRamIntervalMinutes { get; set; } = 20;   // 5..240 phút
-    public int AutoCleanRamMinUsagePercent { get; set; } = 0;    // 0 = luôn dọn, hoặc 60/70/80/85%
-    public bool AutoCleanRamSkipFullscreen { get; set; } = true;
-
     // 2 chế độ chạy song song, bật/tắt độc lập tùy ý
     public bool PetModeEnabled { get; set; } = true;
     public bool WallpaperModeEnabled { get; set; } = false;
@@ -105,12 +99,13 @@ public sealed class WallpaperConfig
     public bool ShowClock { get; set; } = true;
     public bool ShowSchedule { get; set; } = true;
     public bool ShowVisualizer { get; set; } = true;
-    public string VisualizerStyle { get; set; } = "mirror"; // "mirror" | "bars" | "wave"
+    public string VisualizerStyle { get; set; } = "wave"; // "wave" | "ribbon" | "aurora"
     public double BackgroundDim { get; set; } = 0.14;      // 0.0 - 0.70
     public string ThemeAccentHex { get; set; } = "#E6A8C8";
     public string ThemeAccent2Hex { get; set; } = "#8AB4F8";
     public bool AutoNameWallpapers { get; set; } = true;
     public string GeminiApiKey { get; set; } = "";
+    public string LastPrimaryDeviceName { get; set; } = "";
     public List<string> DesktopIconOrder { get; set; } = new();
     public List<WallpaperGalleryItem> Gallery { get; set; } = new();
     public List<MonitorWallpaperState> Monitors { get; set; } = new();
@@ -127,6 +122,13 @@ public sealed class WallpaperConfig
         Monitors.Add(created);
         return created;
     }
+
+    public static string NormalizeVisualizerStyle(string? style) => style?.ToLowerInvariant() switch
+    {
+        "ribbon" or "bars" => "ribbon",
+        "aurora" => "aurora",
+        _ => "wave"
+    };
 
     public static WallpaperConfig CreateDefault() => new();
 }

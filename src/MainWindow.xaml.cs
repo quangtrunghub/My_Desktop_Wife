@@ -48,6 +48,9 @@ public partial class MainWindow : Window
     private static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);
 
     private const int VK_LBUTTON = 0x01;
+    private const int WM_SETTINGCHANGE = 0x001A;
+    private const int WM_DISPLAYCHANGE = 0x007E;
+    private const int SPI_SETWORKAREA = 0x002F;
 
     private readonly ConfigService _configService;
     private readonly VoiceService _voiceService;
@@ -57,6 +60,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _fullscreenTimer;
     private readonly DispatcherTimer _aimTrackTimer;
     private readonly DispatcherTimer _displayChangedDebounceTimer;
+    private readonly DispatcherTimer _workAreaDebounceTimer;
+    private readonly DispatcherTimer _sessionResumeFollowUpTimer;
+    private readonly DispatcherTimer _carouselIdleTimer;
+    private HwndSource? _hostHwndSource;
+    private bool _isSessionLocked;
     private BulletOverlayWindow? _bulletOverlay;
     private MarianRenderForm? _renderForm;
     private HitboxWindow? _hitboxWindow;
@@ -65,12 +73,13 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim _wallpaperSyncLock = new(1, 1);
     private readonly AudioVisualizerService _sharedVisualizer = new();
     private readonly WallpaperNamingService _namingService = new();
-    private readonly System.Text.StringBuilder _spectrumSb = new(360);
+    private TaskbarVisualizerWindow? _taskbarVisualizerWindow;
     private DesktopIconService? _desktopIconService;
     private DesktopIconDockWindow? _iconDockWindow;
     private WallpaperCarouselForm? _carouselForm;
     private FloatingClockWindow? _floatingClockWindow;
     private DesktopClickHook? _desktopClickHook;
+    private GlobalHotkeyService? _hotkeyService;
     private Task<CoreWebView2Environment>? _sharedWebViewEnvTask;
 
     private ManagerWindow? _managerWindow;
@@ -133,8 +142,37 @@ public partial class MainWindow : Window
             _ = OnDisplaySettingsSettledAsync();
         };
 
+        _workAreaDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _workAreaDebounceTimer.Tick += (_, _) =>
+        {
+            _workAreaDebounceTimer.Stop();
+            OnWorkAreaChanged();
+        };
+
+        _sessionResumeFollowUpTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+        _sessionResumeFollowUpTimer.Tick += (_, _) =>
+        {
+            _sessionResumeFollowUpTimer.Stop();
+            HandleSessionResumedFollowUp();
+        };
+
+        _carouselIdleTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+        _carouselIdleTimer.Tick += (_, _) =>
+        {
+            _carouselIdleTimer.Stop();
+            if (_isSessionLocked) return;
+            if (_carouselForm != null && !_carouselForm.IsOpen && !_carouselForm.IsOpening && !_carouselForm.IsFileDialogOpen)
+            {
+                try { _carouselForm.Close(); _carouselForm.Dispose(); } catch { }
+                _carouselForm = null;
+                ScheduleWorkingSetTrim(1500);
+            }
+        };
+
         _sharedVisualizer.SpectrumUpdated += OnSharedSpectrumUpdated;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
+        Microsoft.Win32.SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
+        Microsoft.Win32.SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
 
         Closed += (_, _) => DisposeWindows();
 
@@ -154,9 +192,19 @@ public partial class MainWindow : Window
     public void DisposeWindows()
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
+        Microsoft.Win32.SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged;
         _displayChangedDebounceTimer.Stop();
+        _workAreaDebounceTimer.Stop();
+        _sessionResumeFollowUpTimer.Stop();
+        _carouselIdleTimer.Stop();
         _fullscreenTimer.Stop();
         _aimTrackTimer.Stop();
+        if (_hostHwndSource != null)
+        {
+            try { _hostHwndSource.RemoveHook(HostWndProc); } catch { }
+            _hostHwndSource = null;
+        }
         try { _sharedVisualizer.Dispose(); } catch { }
         try { _bulletOverlay?.Close(); } catch { }
         _bulletOverlay = null;
@@ -166,8 +214,20 @@ public partial class MainWindow : Window
         _renderForm = null;
         try { _desktopClickHook?.Dispose(); } catch { }
         _desktopClickHook = null;
+        try { _hotkeyService?.Dispose(); } catch { }
+        _hotkeyService = null;
         try { _floatingClockWindow?.Close(); } catch { }
         _floatingClockWindow = null;
+        try
+        {
+            if (_taskbarVisualizerWindow != null)
+            {
+                _taskbarVisualizerWindow.AllowClose = true;
+                _taskbarVisualizerWindow.Close();
+            }
+        }
+        catch { }
+        _taskbarVisualizerWindow = null;
         try { _carouselForm?.Close(); _carouselForm?.Dispose(); } catch { }
         _carouselForm = null;
         foreach (var host in _wallpaperHosts.Values.ToList())
@@ -199,20 +259,193 @@ public partial class MainWindow : Window
         });
     }
 
+    private void SystemEvents_SessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock)
+        {
+            _isSessionLocked = true;
+            Dispatcher.BeginInvoke(() => _carouselIdleTimer.Stop());
+        }
+        else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+        {
+            _isSessionLocked = false;
+            Dispatcher.BeginInvoke(HandleSessionResumed);
+        }
+    }
+
+    private void SystemEvents_PowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+        {
+            _isSessionLocked = false;
+            Dispatcher.BeginInvoke(HandleSessionResumed);
+        }
+    }
+
+    private IntPtr HostWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_SETTINGCHANGE)
+        {
+            bool relevant = wParam.ToInt32() == SPI_SETWORKAREA || lParam == IntPtr.Zero;
+            if (!relevant)
+            {
+                try
+                {
+                    var area = Marshal.PtrToStringAuto(lParam);
+                    if (string.Equals(area, "TraySettings", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(area, "ShellState", StringComparison.OrdinalIgnoreCase))
+                    {
+                        relevant = true;
+                    }
+                }
+                catch { }
+            }
+            if (relevant)
+            {
+                ScheduleWorkAreaSync();
+            }
+        }
+        else if (msg == WM_DISPLAYCHANGE)
+        {
+            _displayChangedDebounceTimer.Stop();
+            _displayChangedDebounceTimer.Start();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void ScheduleWorkAreaSync()
+    {
+        if (_exiting) return;
+        _workAreaDebounceTimer.Stop();
+        _workAreaDebounceTimer.Start();
+    }
+
+    private void OnWorkAreaChanged()
+    {
+        if (_exiting) return;
+        if (_iconDockWindow != null && _iconDockWindow.IsLoaded)
+        {
+            _iconDockWindow.PositionOnMonitor(ResolvePrimaryScreen(), force: true);
+        }
+        foreach (var host in _wallpaperHosts.Values)
+        {
+            if (!host.IsDisposed)
+                host.PushFullConfig(animateTransition: false);
+        }
+        SyncFloatingClock();
+        _taskbarVisualizerWindow?.RefreshTaskbarPlacement();
+        if (_renderForm != null)
+        {
+            EnsureOnScreen();
+            SyncRenderAndHitboxBounds();
+        }
+    }
+
+    private void HandleSessionResumed()
+    {
+        if (_exiting) return;
+        _desktopClickHook?.Reinstall();
+        foreach (var host in _wallpaperHosts.Values)
+        {
+            if (!host.IsDisposed)
+                host.OnSessionUnlocked();
+        }
+        _carouselForm?.ResetTransientStateAfterUnlock();
+        if (_carouselForm != null && !_carouselForm.IsOpen && !_carouselForm.IsOpening)
+        {
+            _carouselIdleTimer.Stop();
+            _carouselIdleTimer.Start();
+        }
+        OnWorkAreaChanged();
+
+        _sessionResumeFollowUpTimer.Stop();
+        _sessionResumeFollowUpTimer.Start();
+    }
+
+    private void HandleSessionResumedFollowUp()
+    {
+        if (_exiting || _isSessionLocked) return;
+        _desktopClickHook?.Reinstall();
+        foreach (var host in _wallpaperHosts.Values)
+        {
+            if (!host.IsDisposed)
+                host.OnSessionUnlocked();
+        }
+        OnWorkAreaChanged();
+
+        if (_configService.Config.WallpaperModeEnabled
+            && _configService.Config.Wallpaper.ClickDesktopOpensCarousel
+            && _carouselForm == null)
+        {
+            _ = PreWarmCarouselAfterUnlockAsync();
+        }
+    }
+
+    private async Task PreWarmCarouselAfterUnlockAsync()
+    {
+        if (_exiting || _isSessionLocked || _carouselForm != null) return;
+        try
+        {
+            var car = EnsureCarouselForm();
+            var env = await GetSharedWebViewEnvironmentAsync();
+            await car.PreWarmAsync(env);
+            if (!car.IsOpen && !car.IsOpening)
+            {
+                _carouselIdleTimer.Stop();
+                _carouselIdleTimer.Start();
+            }
+        }
+        catch { }
+    }
+
+    private int GetPrimaryClockBottomOffsetPx()
+    {
+        if (_floatingClockWindow == null || !_floatingClockWindow.IsVisible) return 0;
+        var wp = _configService.Config.Wallpaper;
+        if (!wp.ShowClock || !wp.ClockAlwaysOnTop || wp.ClockOverlayLeft.HasValue || wp.ClockOverlayTop.HasValue)
+            return 0;
+        var clkRect = _floatingClockWindow.GetPhysicalBounds();
+        if (clkRect.IsEmpty) return 0;
+        var primary = ResolvePrimaryScreen();
+        var info = TaskbarLayoutHelper.GetLiveMonitorInfo(primary);
+        if (!clkRect.IntersectsWith(info.MonitorBounds)) return 0;
+        return Math.Max(0, clkRect.Bottom - info.MonitorBounds.Top);
+    }
+
+    private void RefreshPrimaryWallpaperHostLayout()
+    {
+        foreach (var host in _wallpaperHosts.Values)
+        {
+            if (!host.IsDisposed && host.IsPrimaryMonitor)
+            {
+                host.PushFullConfig(animateTransition: false);
+            }
+        }
+    }
+
     private async Task OnDisplaySettingsSettledAsync()
     {
+        bool swapped = _configService.SyncPrimaryMonitorSwap(_configService.Config.Wallpaper);
         _configService.SanitizeWallpaperConfig(_configService.Config.Wallpaper);
-        if (_carouselForm is { IsOpen: true })
+        if (swapped)
         {
-            _carouselForm.CloseCarousel();
+            _configService.Save();
+        }
+        if (_carouselForm != null)
+        {
+            try { _carouselForm.Close(); _carouselForm.Dispose(); } catch { }
+            _carouselForm = null;
         }
         if (_renderForm != null)
         {
             EnsureOnScreen();
             SyncRenderAndHitboxBounds();
         }
+        SyncFloatingClock();
         await SyncWallpaperHostsAsync();
         SyncFloatingClock();
+        SyncTaskbarVisualizer();
+        _managerWindow?.SyncControlsFromConfig();
         _trayService.UpdateState(_configService.Config, !_userHidden);
     }
 
@@ -225,38 +458,7 @@ public partial class MainWindow : Window
 
     private void OnSharedSpectrumUpdated(float[] bands)
     {
-        var hosts = _wallpaperHostsSnapshot;
-        bool anyActive = false;
-        for (int i = 0; i < hosts.Length; i++)
-        {
-            if (hosts[i].NeedsAudioVisualizer) { anyActive = true; break; }
-        }
-        if (!anyActive) return;
-
-        // Pre-format once per audio frame as compact integer CSV and broadcast to active visualizer monitors!
-        string msg;
-        lock (_spectrumSb)
-        {
-            _spectrumSb.Clear();
-            _spectrumSb.Append("S:");
-            for (int i = 0; i < bands.Length; i++)
-            {
-                if (i > 0) _spectrumSb.Append(',');
-                int v = (int)MathF.Round(bands[i] * 100f);
-                if (v < 0) v = 0;
-                else if (v > 100) v = 100;
-                _spectrumSb.Append(v);
-            }
-            msg = _spectrumSb.ToString();
-        }
-
-        for (int i = 0; i < hosts.Length; i++)
-        {
-            if (hosts[i].NeedsAudioVisualizer)
-            {
-                hosts[i].PushSpectrumMessage(msg);
-            }
-        }
+        _taskbarVisualizerWindow?.PushSpectrum(bands);
     }
 
     private void SyncFullscreenTimerState()
@@ -281,7 +483,7 @@ public partial class MainWindow : Window
 
     private void SyncSharedVisualizerState()
     {
-        bool anyNeed = _wallpaperHosts.Values.Any(h => h.NeedsAudioVisualizer);
+        bool anyNeed = _taskbarVisualizerWindow is { IsActivelyListening: true };
         if (anyNeed) _sharedVisualizer.Start();
         else _sharedVisualizer.Stop();
     }
@@ -347,7 +549,6 @@ public partial class MainWindow : Window
         _trayService.VisualizerStyleSelected += style => Dispatcher.Invoke(() => SetVisualizerStyle(style));
         _trayService.OpenCarouselRequested += mon => Dispatcher.Invoke(() => _ = OpenWallpaperCarouselAsync(mon));
         _trayService.TestWaterRequested += () => Dispatcher.Invoke(() => _reminderService.TriggerWaterNow());
-        _trayService.CleanRamNowRequested += () => Dispatcher.Invoke(() => _ = CleanRamNowFromUiAsync());
         _trayService.VoiceLanguageSelected += lang => Dispatcher.Invoke(() => SetVoiceLanguage(lang, announce: true));
         _trayService.VolumeStepRequested += delta => Dispatcher.Invoke(() => AdjustVolume(delta));
         _trayService.ToggleMuteRequested += () => Dispatcher.Invoke(ToggleMute);
@@ -360,6 +561,13 @@ public partial class MainWindow : Window
 
     public async void StartApp()
     {
+        // Kick off shared WebView2 environment creation immediately so msedgewebview2.exe
+        // warms up concurrently with WPF window / tray / clock initialization!
+        if (_configService.Config.PetModeEnabled || _configService.Config.WallpaperModeEnabled)
+        {
+            _ = GetSharedWebViewEnvironmentAsync();
+        }
+
         UpdateWindowBoundsForScale(anchorBottomRight: false);
 
         if (_configService.Config.WindowLeft.HasValue && _configService.Config.WindowTop.HasValue)
@@ -379,6 +587,7 @@ public partial class MainWindow : Window
             _configService.Config.Wallpaper.ThemeAccent2Hex,
             saveConfig: false);
         SyncFloatingClock();
+        SyncTaskbarVisualizer();
 
         if (_configService.Config.PetModeEnabled)
         {
@@ -387,8 +596,18 @@ public partial class MainWindow : Window
 
         if (_configService.Config.WallpaperModeEnabled)
         {
-            await SetWallpaperModeEnabledAsync(true, saveConfig: false);
+            await SetWallpaperModeEnabledAsync(true, saveConfig: false, skipSanitize: true);
         }
+
+        // Register global hotkeys, system message hook & ensure Start Menu quick-launch shortcut (Ctrl+Alt+M)
+        var hostHwnd = new WindowInteropHelper(this).EnsureHandle();
+        _hostHwndSource = HwndSource.FromHwnd(hostHwnd);
+        _hostHwndSource?.AddHook(HostWndProc);
+        _hotkeyService = new GlobalHotkeyService(hostHwnd);
+        _hotkeyService.OpenOrToggleSettingsRequested += () => Dispatcher.BeginInvoke(ToggleManagerFromHotkey);
+        _hotkeyService.ToggleCarouselRequested += () => Dispatcher.BeginInvoke(ToggleCarouselFromHotkey);
+        _hotkeyService.TogglePetRequested += () => Dispatcher.BeginInvoke(() => SetPetModeEnabled(!(_configService.Config.PetModeEnabled && !_userHidden)));
+        _ = Task.Run(() => ShortcutService.EnsureQuickLaunchHotkey(ShortcutService.DefaultQuickLaunchHotkey));
 
         SyncFullscreenTimerState();
         ScheduleWorkingSetTrim(6500);
@@ -402,7 +621,7 @@ public partial class MainWindow : Window
         var cacheDir = Path.Combine(AppContext.BaseDirectory, "Data", "WebView2Cache");
         Directory.CreateDirectory(cacheDir);
         var envOptions = new CoreWebView2EnvironmentOptions(
-            "--disable-background-networking --disable-sync --disable-extensions --disable-component-update --disable-default-apps --disable-gpu-shader-disk-cache --disable-accelerated-2d-canvas --force-gpu-mem-available-mb=128 --js-flags=--max-old-space-size=64 --disable-features=Translate,MediaRouter,OptimizationHints,CalculateNativeWinOcclusion,BackForwardCache,PaintHolding --renderer-process-limit=1");
+            "--disable-background-networking --disable-sync --disable-extensions --disable-component-update --disable-default-apps --disable-gpu-shader-disk-cache --disable-accelerated-2d-canvas --force-gpu-mem-available-mb=256 --js-flags=--max-old-space-size=64 --disable-features=Translate,MediaRouter,OptimizationHints,CalculateNativeWinOcclusion,BackForwardCache,PaintHolding --renderer-process-limit=1");
         _sharedWebViewEnvTask = CoreWebView2Environment.CreateAsync(null, cacheDir, envOptions);
         return _sharedWebViewEnvTask;
     }
@@ -437,7 +656,7 @@ public partial class MainWindow : Window
                 CoreWebView2HostResourceAccessKind.Allow);
 
             core.WebMessageReceived += Core_WebMessageReceived;
-            core.Navigate($"https://app.local/Spine/viewer.html?v={DateTime.UtcNow.Ticks}");
+            core.Navigate($"https://app.local/Spine/viewer.html?v={ConfigService.GetAssetVersionStamp(Path.Combine("Spine", "viewer.html"))}");
             _renderForm.ApplyDwmAndClickThrough();
         }
         catch (Exception ex)
@@ -482,7 +701,7 @@ public partial class MainWindow : Window
         _managerWindow?.SyncControlsFromConfig();
     }
 
-    public async Task SetWallpaperModeEnabledAsync(bool enabled, bool saveConfig = true)
+    public async Task SetWallpaperModeEnabledAsync(bool enabled, bool saveConfig = true, bool skipSanitize = false)
     {
         if (saveConfig)
         {
@@ -490,7 +709,7 @@ public partial class MainWindow : Window
             _configService.Save();
         }
 
-        await SyncWallpaperHostsAsync();
+        await SyncWallpaperHostsAsync(skipSanitize);
         _trayService.UpdateState(_configService.Config, !_userHidden);
         _managerWindow?.SyncControlsFromConfig();
     }
@@ -516,7 +735,17 @@ public partial class MainWindow : Window
                     return false;
                 },
                 isSuppressed: IsDesktopClickSuppressed,
-                onDesktopSingleClick: (x, y) => Dispatcher.BeginInvoke(() => HandleGlobalDesktopSingleClick(x, y)));
+                onDesktopSingleClick: (x, y) => Dispatcher.BeginInvoke(() => HandleGlobalDesktopSingleClick(x, y)),
+                isWallpaperHostParent: root =>
+                {
+                    var hosts = _wallpaperHostsSnapshot;
+                    for (int i = 0; i < hosts.Length; i++)
+                    {
+                        if (!hosts[i].IsDisposed && hosts[i].DesktopParentHwnd == root)
+                            return true;
+                    }
+                    return false;
+                });
         }
         else if (!wantHook && _desktopClickHook != null)
         {
@@ -573,11 +802,16 @@ public partial class MainWindow : Window
             _carouselForm.GalleryItemsAdded += items => Dispatcher.Invoke(() => HandleNewlyAddedWallpapers(items));
             _carouselForm.GalleryItemRenamed += (_, _) => Dispatcher.Invoke(() => _managerWindow?.SyncControlsFromConfig());
             _carouselForm.OpenSettingsRequested += () => Dispatcher.Invoke(OpenManager);
+            _carouselForm.CarouselParked += () => Dispatcher.BeginInvoke(() =>
+            {
+                _carouselIdleTimer.Stop();
+                _carouselIdleTimer.Start();
+            });
         }
         return _carouselForm;
     }
 
-    public async Task SyncWallpaperHostsAsync()
+    public async Task SyncWallpaperHostsAsync(bool skipSanitize = false)
     {
         await _wallpaperSyncLock.WaitAsync();
         try
@@ -592,13 +826,16 @@ public partial class MainWindow : Window
                 _wallpaperHosts.Clear();
                 RebuildWallpaperHostsSnapshot();
                 SyncDesktopClickHook();
-                SyncSharedVisualizerState();
+                SyncTaskbarVisualizer();
                 SyncDesktopIconDock();
                 if (hadAny) ScheduleWorkingSetTrim(1500);
                 return;
             }
 
-            _configService.SanitizeWallpaperConfig(_configService.Config.Wallpaper);
+            if (!skipSanitize)
+            {
+                _configService.SanitizeWallpaperConfig(_configService.Config.Wallpaper);
+            }
             var screens = System.Windows.Forms.Screen.AllScreens;
             var desired = new Dictionary<string, System.Windows.Forms.Screen>(StringComparer.OrdinalIgnoreCase);
             foreach (var scr in screens)
@@ -615,7 +852,9 @@ public partial class MainWindow : Window
                 }
             }
 
-            CoreWebView2Environment? sharedEnv = null;
+            // Create & register all missing hosts first so Icon Dock + hidden desktop icons appear
+            // immediately (< 0.3s) without waiting for WebView2 processes to finish initializing.
+            var newHosts = new List<WallpaperHostForm>();
             foreach (var kv in desired)
             {
                 var devName = kv.Key;
@@ -625,8 +864,7 @@ public partial class MainWindow : Window
                     continue;
                 }
 
-                sharedEnv ??= await GetSharedWebViewEnvironmentAsync();
-                var host = new WallpaperHostForm(_configService, _reminderService, devName);
+                var host = new WallpaperHostForm(_configService, _reminderService, devName, getPrimaryClockBottomPx: GetPrimaryClockBottomOffsetPx);
                 host.DesktopSingleClicked += srcHost => Dispatcher.Invoke(() => _ = OpenWallpaperCarouselAsync(srcHost.MonitorDeviceName));
                 host.ThemePaletteChanged += (accent1, accent2) => Dispatcher.Invoke(() =>
                 {
@@ -636,24 +874,28 @@ public partial class MainWindow : Window
                     }
                 });
                 host.ScheduleDoneToggled += id => Dispatcher.Invoke(() => ToggleScheduleDone(id));
-                host.VisualizerDemandChanged += () => Dispatcher.BeginInvoke(SyncSharedVisualizerState);
 
                 _wallpaperHosts[devName] = host;
-                RebuildWallpaperHostsSnapshot();
-                await host.InitializeAsync(sharedEnv);
+                newHosts.Add(host);
             }
 
             RebuildWallpaperHostsSnapshot();
             SyncDesktopClickHook();
-            SyncSharedVisualizerState();
             SyncDesktopIconDock();
 
-            // Pre-generate thumbnails & pre-warm floating Carousel WebView2 offscreen so Click #1 is instant!
-            _configService.EnsureAllThumbnailsBackground();
-            sharedEnv ??= await GetSharedWebViewEnvironmentAsync();
-            var car = EnsureCarouselForm();
-            _ = car.PreWarmAsync(sharedEnv);
-            ScheduleWorkingSetTrim(10000);
+            if (newHosts.Count > 0)
+            {
+                var sharedEnv = await GetSharedWebViewEnvironmentAsync();
+                var initTasks = newHosts.Select(h => h.InitializeAsync(sharedEnv)).ToArray();
+                await Task.WhenAll(initTasks);
+            }
+
+            SyncTaskbarVisualizer();
+
+            // Pre-generate thumbnails on background thread after startup settles; Carousel WebView2
+            // is lazy-loaded on first click and auto-disposed after 2 minutes idle.
+            _configService.EnsureAllThumbnailsBackground(delayMs: 2500);
+            ScheduleWorkingSetTrim(8000);
         }
         finally
         {
@@ -713,6 +955,7 @@ public partial class MainWindow : Window
                     _configService.Config.Wallpaper.DesktopIconOrder = order;
                     _configService.Save();
                 });
+            _iconDockWindow.EffectiveWorkAreaChanged += () => Dispatcher.BeginInvoke(ScheduleWorkAreaSync);
             if (TryParseColor(_configService.Config.Wallpaper.ThemeAccentHex, out var accCol))
             {
                 _iconDockWindow.ApplyAccentColor(accCol);
@@ -746,6 +989,7 @@ public partial class MainWindow : Window
             turnedOnNow = true;
         }
 
+        _carouselIdleTimer.Stop();
         var car = EnsureCarouselForm();
         var env = await GetSharedWebViewEnvironmentAsync();
         await car.ShowForMonitorAsync(env, targetScreen.DeviceName, focusItemId);
@@ -778,6 +1022,7 @@ public partial class MainWindow : Window
         _carouselForm?.ApplyAccentTheme(h1, h2);
         var wpRef = _configService.Config.Wallpaper;
         _floatingClockWindow?.ApplyAppearance(wpRef.ClockStyle, wpRef.ClockOpacity, wpRef.ClockScale, c1, c2);
+        _taskbarVisualizerWindow?.ApplyAppearance(wpRef.VisualizerStyle, wpRef.TargetFps, c1, c2);
 
         if (saveConfig)
         {
@@ -831,6 +1076,7 @@ public partial class MainWindow : Window
         if (_floatingClockWindow == null || !_floatingClockWindow.IsLoaded)
         {
             _floatingClockWindow = new FloatingClockWindow();
+            _floatingClockWindow.PhysicalBoundsChanged += () => Dispatcher.BeginInvoke(RefreshPrimaryWallpaperHostLayout);
             _floatingClockWindow.Closed += (_, _) => _floatingClockWindow = null;
         }
 
@@ -843,6 +1089,7 @@ public partial class MainWindow : Window
             _floatingClockWindow.Show();
         }
         _floatingClockWindow.PositionOnPrimaryMonitor(wp.ClockOverlayLeft, wp.ClockOverlayTop);
+        _floatingClockWindow.EnsureTopMost();
     }
 
     public void ToggleClockAlwaysOnTop(bool? forced = null)
@@ -856,36 +1103,34 @@ public partial class MainWindow : Window
         _managerWindow?.SyncControlsFromConfig();
     }
 
-    public async Task<MemoryCleanReport> CleanRamNowFromUiAsync()
+    public void SyncTaskbarVisualizer()
     {
-        var report = await MemoryCleanerService.RunCleanNowAsync(_configService.Config.AutoCleanRamIntervalMinutes);
-        if (MemoryCleanerService.IsScheduledTaskInstalled() && !_configService.Config.AutoCleanRamEnabled)
+        var wp = _configService.Config.Wallpaper;
+        bool wantViz = _configService.Config.WallpaperModeEnabled && wp.ShowVisualizer;
+        if (!wantViz)
         {
-            _configService.Config.AutoCleanRamEnabled = true;
-            _configService.Save();
-            _managerWindow?.SyncControlsFromConfig();
+            _taskbarVisualizerWindow?.SetEnabled(false);
+            SyncSharedVisualizerState();
+            return;
         }
-        _managerWindow?.UpdateRamStatusText();
-        if (_configService.Config.PetModeEnabled && !_userHidden && !_hiddenByFullscreen && !report.Skipped)
+
+        if (_taskbarVisualizerWindow == null || !_taskbarVisualizerWindow.IsLoaded)
         {
-            var tag = report.PurgedStandby ? "sâu" : "nhẹ";
-            ShowSpeechBubble(
-                $"🧹 Đã dọn RAM ({tag})",
-                $"Giải phóng {report.FreedMb:N0} MB ({report.BeforePercent}% → {report.AfterPercent}%)",
-                "#7BE4B5",
-                durationSeconds: 7);
+            _taskbarVisualizerWindow = new TaskbarVisualizerWindow();
+            _taskbarVisualizerWindow.ListeningDemandChanged += () => Dispatcher.BeginInvoke(SyncSharedVisualizerState);
+            _taskbarVisualizerWindow.Closed += (_, _) => _taskbarVisualizerWindow = null;
         }
-        return report;
+
+        var c1 = TryParseColor(wp.ThemeAccentHex, out var p1) ? p1 : Color.FromRgb(230, 168, 200);
+        var c2 = TryParseColor(wp.ThemeAccent2Hex, out var p2) ? p2 : Color.FromRgb(138, 180, 248);
+        _taskbarVisualizerWindow.ApplyAppearance(wp.VisualizerStyle, wp.TargetFps, c1, c2);
+        _taskbarVisualizerWindow.SetEnabled(true);
+        SyncSharedVisualizerState();
     }
 
     public void SetVisualizerStyle(string style)
     {
-        var normalized = style?.ToLowerInvariant() switch
-        {
-            "bars" => "bars",
-            "wave" => "wave",
-            _ => "mirror"
-        };
+        var normalized = WallpaperConfig.NormalizeVisualizerStyle(style);
         var wp = _configService.Config.Wallpaper;
         wp.VisualizerStyle = normalized;
         wp.ShowVisualizer = true;
@@ -931,7 +1176,7 @@ public partial class MainWindow : Window
         {
             if (!host.IsDisposed) host.PushFullConfig(animateTransition);
         }
-        SyncSharedVisualizerState();
+        SyncTaskbarVisualizer();
         SyncDesktopIconDock();
         SyncFloatingClock();
     }
@@ -1758,6 +2003,41 @@ public partial class MainWindow : Window
         SetPetModeEnabled(!hidden);
     }
 
+    public void ToggleManagerFromHotkey()
+    {
+        if (_managerWindow != null
+            && _managerWindow.IsLoaded
+            && _managerWindow.IsVisible
+            && _managerWindow.WindowState != WindowState.Minimized
+            && _managerWindow.IsActive)
+        {
+            _managerWindow.Close();
+            return;
+        }
+        OpenManager();
+    }
+
+    public void ToggleCarouselFromHotkey()
+    {
+        if (_carouselForm != null && (_carouselForm.IsOpen || _carouselForm.IsOpening))
+        {
+            _carouselForm.CloseCarousel();
+            return;
+        }
+
+        string? deviceName = null;
+        if (GetCursorPos(out var pt))
+        {
+            try
+            {
+                var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(pt.X, pt.Y));
+                deviceName = scr.DeviceName;
+            }
+            catch { }
+        }
+        _ = OpenWallpaperCarouselAsync(deviceName);
+    }
+
     public void OpenManager()
     {
         if (_managerWindow == null || !_managerWindow.IsLoaded)
@@ -1770,8 +2050,14 @@ public partial class MainWindow : Window
         {
             if (_managerWindow.WindowState == WindowState.Minimized)
                 _managerWindow.WindowState = WindowState.Normal;
-            _managerWindow.Activate();
+            if (!_managerWindow.IsVisible)
+                _managerWindow.Show();
         }
+
+        _managerWindow.Topmost = true;
+        _managerWindow.Topmost = false;
+        _managerWindow.Activate();
+        _managerWindow.Focus();
     }
 
     private void BuildSkinMenuItems()

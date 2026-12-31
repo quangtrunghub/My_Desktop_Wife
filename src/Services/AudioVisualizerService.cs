@@ -203,18 +203,19 @@ public sealed class AudioVisualizerService : IDisposable
             if (!_running) return;
             EnsureBandMap(fmt.SampleRate);
 
-            // Read EVERY sample frame into circular ring buffer (zero sample skipping -> zero aliasing!)
-            int byteOff = 0;
+            // Read EVERY sample frame directly via MemoryMarshal span cast (zero aliasing, minimal overhead!)
+            var floatSpan = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(e.Buffer.AsSpan(0, frames * frameBytes));
+            int fOff = 0;
             float invCh = 1f / channels;
             for (int f = 0; f < frames; f++)
             {
                 float mono = 0f;
                 for (int c = 0; c < channels; c++)
                 {
-                    mono += BitConverter.ToSingle(e.Buffer, byteOff + c * 4);
+                    mono += floatSpan[fOff + c];
                 }
                 mono *= invCh;
-                byteOff += frameBytes;
+                fOff += channels;
 
                 _ring[_ringPos] = mono;
                 _ringPos++;

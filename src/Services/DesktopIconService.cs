@@ -149,6 +149,9 @@ public sealed class DesktopIconService : IDisposable
     private static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
     [DllImport("user32.dll")]
@@ -194,6 +197,7 @@ public sealed class DesktopIconService : IDisposable
         Path.Combine(AppContext.BaseDirectory, "Data", "desktop_icons_hidden.flag");
 
     private static bool _nativeIconsHiddenByUs;
+    private static IntPtr _cachedLvHwnd;
     private readonly List<FileSystemWatcher> _watchers = new();
     private CancellationTokenSource? _debounceCts;
 
@@ -312,6 +316,7 @@ public sealed class DesktopIconService : IDisposable
             return true;
         }, IntPtr.Zero);
 
+        _cachedLvHwnd = results.Count > 0 ? results[0].ListView : IntPtr.Zero;
         return results;
     }
 
@@ -361,6 +366,24 @@ public sealed class DesktopIconService : IDisposable
             }
         }
         catch { }
+    }
+
+    public static bool IsAnyNativeIconListVisible()
+    {
+        try
+        {
+            var cached = _cachedLvHwnd;
+            if (cached != IntPtr.Zero && IsWindow(cached))
+            {
+                return IsWindowVisible(cached);
+            }
+            foreach (var (_, _, lv) in FindAllDesktopIconHosts())
+            {
+                if (IsWindowVisible(lv)) return true;
+            }
+        }
+        catch { }
+        return false;
     }
 
     public static void RestoreNativeDesktopIcons(bool force = false)

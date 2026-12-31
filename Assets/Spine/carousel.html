@@ -16,6 +16,8 @@
     --sw3: #8ab4f8;
     --sw4: #689cd8;
     --sw5: #4f5d88;
+    --car-scale: 1;
+    --dpi-fix: 1;
   }
 
   * {
@@ -36,7 +38,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 44px 28px 64px;
+    padding: calc(44px * var(--dpi-fix)) calc(28px * var(--dpi-fix)) calc(64px * var(--dpi-fix));
   }
 
   /* Floating rounded Hyprland-style tablet card (driven by interruptible JS spring physics) */
@@ -54,7 +56,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 16px 20px 15px;
+    padding: calc(16px * var(--car-scale)) calc(20px * var(--car-scale)) calc(15px * var(--car-scale));
     overflow: hidden;
     opacity: 0;
     transform: translate3d(0, 68px, 0) scale(0.78);
@@ -82,22 +84,22 @@
   .car-brand {
     background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
     color: #0e101c;
-    font-size: 13px;
+    font-size: calc(13px * var(--car-scale));
     font-weight: 800;
     letter-spacing: 0.2px;
-    padding: 5px 14px;
+    padding: calc(5px * var(--car-scale)) calc(14px * var(--car-scale));
     border-radius: 999px;
     white-space: nowrap;
     box-shadow: 0 0 14px var(--accent-soft);
   }
 
   .car-badge {
-    font-size: 11px;
+    font-size: calc(11px * var(--car-scale));
     font-weight: 600;
     color: var(--accent);
     background: var(--accent-soft);
     border: 1px solid var(--accent-border);
-    padding: 4px 10px;
+    padding: calc(4px * var(--car-scale)) calc(10px * var(--car-scale));
     border-radius: 999px;
     white-space: nowrap;
     flex-shrink: 0;
@@ -106,8 +108,8 @@
   .car-center-palette {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
+    gap: calc(6px * var(--car-scale));
+    padding: calc(5px * var(--car-scale)) calc(10px * var(--car-scale));
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.10);
@@ -116,8 +118,8 @@
   }
 
   .car-palette-bar {
-    width: 68px;
-    height: 7px;
+    width: calc(68px * var(--car-scale));
+    height: calc(7px * var(--car-scale));
     border-radius: 999px;
     flex-shrink: 0;
     background: linear-gradient(90deg, var(--sw1), var(--sw2), var(--sw3), var(--sw4), var(--sw5));
@@ -143,8 +145,8 @@
   }
 
   .car-dot {
-    width: 10px;
-    height: 10px;
+    width: calc(10px * var(--car-scale));
+    height: calc(10px * var(--car-scale));
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.45);
   }
@@ -152,17 +154,17 @@
   .car-right {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: calc(7px * var(--car-scale));
     flex-shrink: 0;
   }
 
   .car-clock {
-    font-size: 12px;
+    font-size: calc(12px * var(--car-scale));
     font-weight: 700;
     color: #eef2fc;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    padding: 5px 11px;
+    padding: calc(5px * var(--car-scale)) calc(11px * var(--car-scale));
     border-radius: 999px;
   }
 
@@ -170,10 +172,10 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: calc(5px * var(--car-scale));
     border-radius: 999px;
-    padding: 6px 13px;
-    font-size: 12px;
+    padding: calc(6px * var(--car-scale)) calc(13px * var(--car-scale));
+    font-size: calc(12px * var(--car-scale));
     font-weight: 600;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(34, 40, 62, 0.88);
@@ -221,11 +223,11 @@
   }
 
   .close-btn {
-    width: 30px;
-    height: 30px;
+    width: calc(30px * var(--car-scale));
+    height: calc(30px * var(--car-scale));
     padding: 0;
     border-radius: 50%;
-    font-size: 13px;
+    font-size: calc(13px * var(--car-scale));
   }
 
   /* Curved Carousel Stage */
@@ -282,13 +284,13 @@
 
   .car-tag {
     position: absolute;
-    top: 8px;
-    right: 8px;
-    font-size: 9.5px;
+    top: calc(8px * var(--car-scale));
+    right: calc(8px * var(--car-scale));
+    font-size: calc(9.5px * var(--car-scale));
     font-weight: 800;
     letter-spacing: 0.4px;
-    padding: 3px 7px;
-    border-radius: 6px;
+    padding: calc(3px * var(--car-scale)) calc(7px * var(--car-scale));
+    border-radius: calc(6px * var(--car-scale));
     background: rgba(12, 14, 24, 0.82);
     border: 1px solid rgba(255, 255, 255, 0.24);
     color: #ffffff;
@@ -296,7 +298,7 @@
 
   .car-tag.inuse {
     right: auto;
-    left: 8px;
+    left: calc(8px * var(--car-scale));
     background: var(--accent);
     border-color: #ffffff;
     color: #0e101c;
@@ -351,16 +353,16 @@
   }
 
   .car-filename {
-    font-size: 13px;
+    font-size: calc(13px * var(--car-scale));
     font-weight: 700;
     color: #f4f6fc;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 460px;
+    max-width: calc(460px * var(--car-scale));
     cursor: pointer;
-    border-radius: 6px;
-    padding: 2px 6px;
+    border-radius: calc(6px * var(--car-scale));
+    padding: calc(2px * var(--car-scale)) calc(6px * var(--car-scale));
     transition: color 0.14s ease, background 0.14s ease;
   }
 
@@ -373,14 +375,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: calc(24px * var(--car-scale));
+    height: calc(24px * var(--car-scale));
     padding: 0;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(34, 40, 62, 0.72);
     color: #f0f4ff;
-    font-size: 11px;
+    font-size: calc(11px * var(--car-scale));
     line-height: 1;
     cursor: pointer;
     opacity: 0.68;
@@ -400,11 +402,11 @@
     background: rgba(18, 22, 36, 0.96);
     color: #f4f6fc;
     font-family: "Segoe UI", system-ui, sans-serif;
-    font-size: 13px;
+    font-size: calc(13px * var(--car-scale));
     font-weight: 600;
-    padding: 3px 10px;
-    border-radius: 8px;
-    width: 260px;
+    padding: calc(3px * var(--car-scale)) calc(10px * var(--car-scale));
+    border-radius: calc(8px * var(--car-scale));
+    width: calc(260px * var(--car-scale));
     max-width: 55vw;
     outline: none;
     box-shadow: 0 0 12px var(--accent-soft);
@@ -413,12 +415,12 @@
   }
 
   .car-count-pill {
-    font-size: 11px;
+    font-size: calc(11px * var(--car-scale));
     font-weight: 700;
     color: var(--accent);
     background: var(--accent-soft);
     border: 1px solid var(--accent-border);
-    padding: 2px 9px;
+    padding: calc(2px * var(--car-scale)) calc(9px * var(--car-scale));
     border-radius: 999px;
     white-space: nowrap;
   }
@@ -536,6 +538,19 @@
   let renamingItemId = '';
   let cards = [];
   let suppressClickAfterDrag = false;
+  let monitorDpiScale = 1;
+
+  function applyCarouselScale() {
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const dpiFix = (monitorDpiScale > 0 && dpr > 0)
+      ? Math.max(0.75, Math.min(2.5, monitorDpiScale / dpr))
+      : 1;
+    const logicalW = (window.innerWidth || 960) / dpiFix;
+    const vpScale = Math.max(0.92, Math.min(1.18, logicalW / 940));
+    document.documentElement.style.setProperty('--dpi-fix', dpiFix.toFixed(3));
+    document.documentElement.style.setProperty('--car-scale', (vpScale * dpiFix).toFixed(3));
+  }
+  applyCarouselScale();
 
   let clockTimerId = 0;
   function updateClock() {
@@ -795,8 +810,8 @@
     if (n === 0) return;
     const stageW = stage.clientWidth || 720;
     const stageH = stage.clientHeight || 260;
-    const maxCardWByH = Math.floor(Math.max(140, stageH - 28) / 0.62);
-    const cardW = Math.round(Math.max(160, Math.min(340, stageW * 0.32, maxCardWByH)));
+    const maxCardWByH = Math.floor(Math.max(150, stageH - 24) / 0.62);
+    const cardW = Math.round(Math.max(170, Math.min(540, stageW * 0.34, maxCardWByH)));
     const cardH = Math.round(cardW * 0.62);
     const stepX = cardW * 0.60;
 
@@ -812,7 +827,7 @@
         card.style.pointerEvents = 'none';
       } else {
         const tx = d * stepX;
-        const ty = d * d * 15;
+        const ty = d * d * Math.max(12, cardH * 0.068);
         const rot = d * 5.6;
         const sc = Math.max(0.64, 1 - ad * 0.14);
         const op = ad <= 1.8
@@ -982,7 +997,10 @@
     ensureAnimLoop();
   }
 
-  window.addEventListener('resize', renderCarouselFrame);
+  window.addEventListener('resize', () => {
+    applyCarouselScale();
+    renderCarouselFrame();
+  });
 
   // Horizontal pointer drag support on stage
   let dragActive = false;
@@ -1177,6 +1195,10 @@
       badgeEl.textContent = data.monitorLabel || 'Màn hình';
       activeItemId = data.activeItemId || '';
       dynamicThemeEnabled = data.dynamicThemeEnabled !== false;
+      if (typeof data.monitorDpiScale === 'number' && data.monitorDpiScale > 0) {
+        monitorDpiScale = data.monitorDpiScale;
+      }
+      applyCarouselScale();
       const nextGallery = Array.isArray(data.gallery) ? data.gallery : [];
       const sig = nextGallery.map(g => `${g.id}|${g.thumbUrl || g.url}`).join(';');
       const galleryChanged = (sig !== lastGallerySig);
@@ -1231,12 +1253,20 @@
 
       startShellAnim('opening');
       syncCardVideoPlayback();
+      requestAnimationFrame(() => {
+        applyCarouselScale();
+        renderCarouselFrame();
+      });
     },
     showFast(data) {
       if (isRenaming) finishRename(false);
       if (data.monitorLabel) badgeEl.textContent = data.monitorLabel;
       if (typeof data.activeItemId === 'string') activeItemId = data.activeItemId;
       if (typeof data.dynamicThemeEnabled === 'boolean') dynamicThemeEnabled = data.dynamicThemeEnabled;
+      if (typeof data.monitorDpiScale === 'number' && data.monitorDpiScale > 0) {
+        monitorDpiScale = data.monitorDpiScale;
+      }
+      applyCarouselScale();
 
       let initIdx = activeIdx;
       if (data.focusItemId) {
@@ -1260,6 +1290,10 @@
       updateSelectionMeta();
       startShellAnim('opening');
       syncCardVideoPlayback();
+      requestAnimationFrame(() => {
+        applyCarouselScale();
+        renderCarouselFrame();
+      });
     },
     animateClose(token) {
       closeToken = typeof token === 'number' ? token : 0;

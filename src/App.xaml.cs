@@ -7,7 +7,12 @@ namespace MyDesktopWife;
 
 public partial class App : Application
 {
+    private const string ActivateEventName = "MyDesktopWife_Activate_Event";
+
     private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _activateEvent;
+    private RegisteredWaitHandle? _activateWaitHandle;
+    private bool _ownsInstance;
     private ConfigService? _configService;
     private VoiceService? _voiceService;
     private ReminderService? _reminderService;
@@ -34,44 +39,15 @@ public partial class App : Application
             return;
         }
 
-        if (e.Args.Any(a => string.Equals(a, "--install-ram-task", StringComparison.OrdinalIgnoreCase)))
-        {
-            int mins = 20;
-            int idx = Array.FindIndex(e.Args, a => string.Equals(a, "--install-ram-task", StringComparison.OrdinalIgnoreCase));
-            if (idx >= 0 && idx + 1 < e.Args.Length && int.TryParse(e.Args[idx + 1], out var parsed))
-                mins = parsed;
-            bool ok = MemoryCleanerService.InstallOrUpdateScheduledTaskElevatedCore(mins);
-            Shutdown(ok ? 0 : 1);
-            return;
-        }
-
-        if (e.Args.Any(a => string.Equals(a, "--remove-ram-task", StringComparison.OrdinalIgnoreCase)))
-        {
-            bool ok = MemoryCleanerService.RemoveScheduledTaskElevatedCore();
-            Shutdown(ok ? 0 : 1);
-            return;
-        }
-
         if (e.Args.Any(a => string.Equals(a, "--clean-ram", StringComparison.OrdinalIgnoreCase)))
         {
-            try
-            {
-                bool hasForceArg = e.Args.Any(a => string.Equals(a, "--force", StringComparison.OrdinalIgnoreCase));
-                bool force = hasForceArg || MemoryCleanerService.ConsumeForceFlag();
-                var cfgSvc = new ConfigService();
-                var cfg = cfgSvc.Config;
-                MemoryCleanerService.ExecuteDeepClean(
-                    skipFullscreen: !force && cfg.AutoCleanRamSkipFullscreen,
-                    minUsagePercent: force ? 0 : cfg.AutoCleanRamMinUsagePercent);
-            }
-            catch { }
             Shutdown(0);
             return;
         }
 
         DispatcherUnhandledException += (_, args) =>
         {
-            DesktopIconService.RestoreNativeDesktopIconsIfHidden();
+            if (_ownsInstance) DesktopIconService.RestoreNativeDesktopIconsIfHidden();
             LogError($"DispatcherUnhandledException: {args.Exception}");
             MessageBox.Show($"Lỗi: {args.Exception.Message}\n\nChi tiết đã lưu tại Data\\error.log", "MyDesktopWife", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
@@ -80,13 +56,13 @@ public partial class App : Application
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
-            DesktopIconService.RestoreNativeDesktopIconsIfHidden();
+            if (_ownsInstance) DesktopIconService.RestoreNativeDesktopIconsIfHidden();
             LogError($"UnhandledException: {args.ExceptionObject}");
         };
 
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
-            DesktopIconService.RestoreNativeDesktopIconsIfHidden();
+            if (_ownsInstance) DesktopIconService.RestoreNativeDesktopIconsIfHidden();
         };
 
         SessionEnding += OnSessionEnding;
@@ -99,11 +75,30 @@ public partial class App : Application
             _singleInstanceMutex = new Mutex(true, "MyDesktopWife_SingleInstance_Mutex", out var createdNew);
             if (!createdNew)
             {
-                MessageBox.Show("MyDesktopWife đang chạy ngầm rồi nhé Chỉ huy! Hãy kiểm tra khay hệ thống (góc dưới bên phải).",
-                    "MyDesktopWife", MessageBoxButton.OK, MessageBoxImage.Information);
-                Shutdown();
-                return;
+                try
+                {
+                    using var existingEvent = EventWaitHandle.OpenExisting(ActivateEventName);
+                    existingEvent.Set();
+                    Shutdown(0);
+                    return;
+                }
+                catch
+                {
+                    MessageBox.Show("MyDesktopWife đang chạy ngầm rồi nhé Chỉ huy! Hãy kiểm tra khay hệ thống (góc dưới bên phải).",
+                        "MyDesktopWife", MessageBoxButton.OK, MessageBoxImage.Information);
+                    Shutdown();
+                    return;
+                }
             }
+            _ownsInstance = true;
+
+            _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+            _activateWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                _activateEvent,
+                (_, _) => Dispatcher.BeginInvoke(() => _mainWindow?.OpenManager()),
+                null,
+                Timeout.Infinite,
+                executeOnlyOnce: false);
 
             _configService = new ConfigService();
             if (DesktopIconService.HasHiddenMarkerFile()
@@ -128,12 +123,14 @@ public partial class App : Application
 
     private void OnSessionEnding(object? sender, SessionEndingCancelEventArgs e)
     {
+        if (!_ownsInstance) return;
         _mainWindow?.PrepareForExit();
         DesktopIconService.RestoreNativeDesktopIcons(force: true);
     }
 
     private void SystemEvents_SessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e)
     {
+        if (!_ownsInstance) return;
         _mainWindow?.PrepareForExit();
         DesktopIconService.RestoreNativeDesktopIcons(force: true);
     }
@@ -142,12 +139,19 @@ public partial class App : Application
     {
         SessionEnding -= OnSessionEnding;
         Microsoft.Win32.SystemEvents.SessionEnding -= SystemEvents_SessionEnding;
-        _mainWindow?.PrepareForExit();
-        DesktopIconService.RestoreNativeDesktopIcons(force: true);
-        _reminderService?.Dispose();
-        _voiceService?.Dispose();
-        _trayService?.Dispose();
-        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+        if (_ownsInstance)
+        {
+            try { _activateWaitHandle?.Unregister(null); } catch { }
+            _activateWaitHandle = null;
+            _activateEvent?.Dispose();
+            _activateEvent = null;
+            _mainWindow?.PrepareForExit();
+            DesktopIconService.RestoreNativeDesktopIcons(force: true);
+            _reminderService?.Dispose();
+            _voiceService?.Dispose();
+            _trayService?.Dispose();
+            try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+        }
         _singleInstanceMutex?.Dispose();
         base.OnExit(e);
     }

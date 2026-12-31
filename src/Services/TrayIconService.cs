@@ -22,9 +22,9 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _scheduleToggleItem;
     private readonly ToolStripMenuItem _waterToggleItem;
     private readonly ToolStripMenuItem _vizStyleMenu;
-    private readonly ToolStripMenuItem _vizMirrorItem;
-    private readonly ToolStripMenuItem _vizBarsItem;
     private readonly ToolStripMenuItem _vizWaveItem;
+    private readonly ToolStripMenuItem _vizRibbonItem;
+    private readonly ToolStripMenuItem _vizAuroraItem;
     private readonly ToolStripMenuItem _carouselItem;
 
     public event Action? OpenManagerRequested;
@@ -36,7 +36,6 @@ public sealed class TrayIconService : IDisposable
     public event Action<string>? VisualizerStyleSelected;
     public event Action<string?>? OpenCarouselRequested;
     public event Action? TestWaterRequested;
-    public event Action? CleanRamNowRequested;
     public event Action<string>? VoiceLanguageSelected;
     public event Action<double>? VolumeStepRequested;
     public event Action? ToggleMuteRequested;
@@ -68,9 +67,6 @@ public sealed class TrayIconService : IDisposable
 
         var waterItem = new ToolStripMenuItem("💧 Nhắc uống nước ngay");
         waterItem.Click += (_, _) => TestWaterRequested?.Invoke();
-
-        var cleanRamItem = new ToolStripMenuItem("🧹 Dọn sâu RAM ngay");
-        cleanRamItem.Click += (_, _) => CleanRamNowRequested?.Invoke();
 
         _voiceMenu = new ToolStripMenuItem("🎙️ Giọng nói & Âm lượng");
         _voiceJpItem = new ToolStripMenuItem("🇯🇵 Tiếng Nhật (JP)");
@@ -110,15 +106,15 @@ public sealed class TrayIconService : IDisposable
         _waterToggleItem.Click += (_, _) => ToggleWaterEnabledRequested?.Invoke();
 
         _vizStyleMenu = new ToolStripMenuItem("🎵 Kiểu sóng nhạc");
-        _vizMirrorItem = new ToolStripMenuItem("🦋 Đối xứng từ giữa");
-        _vizMirrorItem.Click += (_, _) => VisualizerStyleSelected?.Invoke("mirror");
-        _vizBarsItem = new ToolStripMenuItem("📊 Cava chuẩn (Trái → Phải)");
-        _vizBarsItem.Click += (_, _) => VisualizerStyleSelected?.Invoke("bars");
-        _vizWaveItem = new ToolStripMenuItem("🌊 Sóng cong mượt (Lofi Wave)");
+        _vizWaveItem = new ToolStripMenuItem("🌊 Sóng Lofi mượt (Lofi Wave)");
         _vizWaveItem.Click += (_, _) => VisualizerStyleSelected?.Invoke("wave");
-        _vizStyleMenu.DropDownItems.Add(_vizMirrorItem);
-        _vizStyleMenu.DropDownItems.Add(_vizBarsItem);
+        _vizRibbonItem = new ToolStripMenuItem("✨ Dải lụa ánh sáng (Silk Ribbon)");
+        _vizRibbonItem.Click += (_, _) => VisualizerStyleSelected?.Invoke("ribbon");
+        _vizAuroraItem = new ToolStripMenuItem("🌌 Sóng giao thoa (Aurora Wave)");
+        _vizAuroraItem.Click += (_, _) => VisualizerStyleSelected?.Invoke("aurora");
         _vizStyleMenu.DropDownItems.Add(_vizWaveItem);
+        _vizStyleMenu.DropDownItems.Add(_vizRibbonItem);
+        _vizStyleMenu.DropDownItems.Add(_vizAuroraItem);
 
         _carouselItem = new ToolStripMenuItem("🎠 Chọn Hình Nền (Carousel)");
         _carouselItem.Click += (_, _) =>
@@ -132,7 +128,6 @@ public sealed class TrayIconService : IDisposable
 
         _menu.Items.Add(openItem);
         _menu.Items.Add(waterItem);
-        _menu.Items.Add(cleanRamItem);
         _menu.Items.Add(_voiceMenu);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_petModeItem);
@@ -198,10 +193,10 @@ public sealed class TrayIconService : IDisposable
         _waterToggleItem.Checked = config.WaterReminderEnabled;
         _waterToggleItem.Text = config.WaterReminderEnabled ? "💧 Nhắc uống nước (Đang bật)" : "💧 Nhắc uống nước (Đang tắt)";
 
-        var vizStyle = (config.Wallpaper.VisualizerStyle ?? "mirror").ToLowerInvariant();
-        _vizMirrorItem.Checked = vizStyle is not ("bars" or "wave");
-        _vizBarsItem.Checked = vizStyle == "bars";
+        var vizStyle = WallpaperConfig.NormalizeVisualizerStyle(config.Wallpaper.VisualizerStyle);
         _vizWaveItem.Checked = vizStyle == "wave";
+        _vizRibbonItem.Checked = vizStyle == "ribbon";
+        _vizAuroraItem.Checked = vizStyle == "aurora";
 
         // Rebuild per-monitor carousel submenu whenever 2+ monitors are connected
         _carouselItem.DropDownItems.Clear();

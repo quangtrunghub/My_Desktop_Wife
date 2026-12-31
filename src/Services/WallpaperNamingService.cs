@@ -632,6 +632,7 @@ public sealed class WallpaperNamingService
 
             using var fs = new FileStream(thumbOrImagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var srcImg = Image.FromStream(fs, useEmbeddedColorManagement: false, validateImageData: true);
+            ConfigService.ApplyExifOrientation(srcImg);
             const int maxW = 480;
             const int maxH = 300;
             double ratio = Math.Min(maxW / (double)Math.Max(1, srcImg.Width), maxH / (double)Math.Max(1, srcImg.Height));

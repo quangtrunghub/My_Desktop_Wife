@@ -563,7 +563,13 @@
                                 <CheckBox x:Name="FlipCheck" Content="Lật ngang nhân vật" Margin="0,0,0,8" Checked="DisplayToggle_Changed" Unchecked="DisplayToggle_Changed"/>
                                 <CheckBox x:Name="LockCheck" Content="Khóa vị trí" Margin="0,0,0,8" Checked="DisplayToggle_Changed" Unchecked="DisplayToggle_Changed"/>
                                 <CheckBox x:Name="AutoHideFsCheck" Content="Tự ẩn khi mở toàn màn hình" Margin="0,0,0,8" Checked="DisplayToggle_Changed" Unchecked="DisplayToggle_Changed"/>
-                                <CheckBox x:Name="StartWithWindowsCheck" Content="Tự khởi động cùng Windows" Margin="0,0,0,14" Checked="StartupCheck_Changed" Unchecked="StartupCheck_Changed"/>
+                                <CheckBox x:Name="StartWithWindowsCheck" Content="Tự khởi động cùng Windows" Margin="0,0,0,8" Checked="StartupCheck_Changed" Unchecked="StartupCheck_Changed"/>
+
+                                <TextBlock Text="⌨️ Phím tắt: Ctrl+Alt+M (Chạy nhanh / Cài đặt) • Ctrl+Alt+W (Carousel) • Ctrl+Alt+P (Pet)"
+                                           Foreground="#8A94B2"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,14"/>
 
                                 <Button Content="📍 Đặt lại Marian về góc dưới phải (sát Taskbar)"
                                         Style="{StaticResource SubtleButton}"
@@ -685,7 +691,7 @@
                                     <TextBlock Text="Widget:" VerticalAlignment="Center" Width="96" FontSize="13"/>
                                     <CheckBox x:Name="WpClockCheck" Content="🕒 Đồng hồ" Margin="0,0,16,0" Checked="WpQuickToggle_Changed" Unchecked="WpQuickToggle_Changed"/>
                                     <CheckBox x:Name="WpScheduleCheck" Content="📅 Lịch &amp; Uống nước" Margin="0,0,16,0" Checked="WpQuickToggle_Changed" Unchecked="WpQuickToggle_Changed"/>
-                                    <CheckBox x:Name="WpVizCheck" Content="🎵 Sóng nhạc (trên khay icon)" Checked="WpQuickToggle_Changed" Unchecked="WpQuickToggle_Changed"/>
+                                    <CheckBox x:Name="WpVizCheck" Content="🎵 Sóng nhạc (Taskbar)" Checked="WpQuickToggle_Changed" Unchecked="WpQuickToggle_Changed"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -778,58 +784,6 @@
                                           Content="📦 Thu gọn icon Desktop vào khay phía dưới"
                                           Checked="WpQuickToggle_Changed"
                                           Unchecked="WpQuickToggle_Changed"/>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
-
-            <!-- TAB 5: DỌN RAM -->
-            <TabItem Header="🧹 Dọn RAM">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
-                    <StackPanel>
-                        <Border Style="{StaticResource CardBorder}">
-                            <StackPanel>
-                                <TextBlock Text="🧹 Tự động dọn sâu RAM (Admin • 0 UAC lặp lại)" FontWeight="SemiBold" FontSize="15" Foreground="#7BE4B5" Margin="0,0,0,10"/>
-
-                                <TextBlock x:Name="RamLiveStatusText" Text="RAM: ..." Foreground="#F4F6FB" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                <TextBlock x:Name="RamAdminStatusText" Text="Đang kiểm tra quyền Admin..." Foreground="#F0C987" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                <TextBlock x:Name="RamLastCleanText" Text="Chưa dọn lần nào" Foreground="#8A94B2" FontSize="11.5" Margin="0,0,0,14"/>
-
-                                <CheckBox x:Name="AutoCleanRamCheck"
-                                          Content="Tự động dọn sâu RAM định kỳ (cấp Admin 1 lần duy nhất)"
-                                          Margin="0,0,0,8"
-                                          Checked="AutoCleanRamCheck_Changed"
-                                          Unchecked="AutoCleanRamCheck_Changed"/>
-                                <CheckBox x:Name="AutoCleanRamSkipFsCheck"
-                                          Content="Bỏ qua khi mở toàn màn hình"
-                                          Margin="0,0,0,14"
-                                          Checked="AutoCleanRamOption_Changed"
-                                          Unchecked="AutoCleanRamOption_Changed"/>
-
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,14">
-                                    <TextBlock Text="Chu kỳ:" VerticalAlignment="Center" Width="62" FontSize="13"/>
-                                    <Button Content="15p" Style="{StaticResource SubtleButton}" Tag="15" Click="RamPreset_Click" Margin="0,0,6,0"/>
-                                    <Button Content="20p" Style="{StaticResource SubtleButton}" Tag="20" Click="RamPreset_Click" Margin="0,0,6,0"/>
-                                    <Button Content="30p" Style="{StaticResource SubtleButton}" Tag="30" Click="RamPreset_Click" Margin="0,0,6,0"/>
-                                    <Button Content="60p" Style="{StaticResource SubtleButton}" Tag="60" Click="RamPreset_Click" Margin="0,0,10,0"/>
-                                    <TextBox x:Name="RamIntervalBox" Width="54" Style="{StaticResource DarkTextBox}" TextAlignment="Center" LostFocus="RamIntervalBox_LostFocus"/>
-                                    <TextBlock Text="phút" VerticalAlignment="Center" Margin="6,0,12,0" Foreground="#9AA3BD"/>
-                                    <Button x:Name="RamApplyTaskBtn" Content="💾 Áp dụng lịch" Style="{StaticResource SubtleButton}" Click="RamApplyTask_Click"/>
-                                </StackPanel>
-
-                                <DockPanel>
-                                    <Button x:Name="RamCleanNowBtn"
-                                            DockPanel.Dock="Right"
-                                            Content="🧹 Dọn sâu ngay"
-                                            Style="{StaticResource PrimaryButton}"
-                                            Click="RamCleanNow_Click"
-                                            Margin="12,0,0,0"/>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="Ngưỡng:" VerticalAlignment="Center" Width="62" FontSize="13"/>
-                                        <ComboBox x:Name="RamThresholdCombo" Width="210" Height="34" SelectionChanged="RamThresholdCombo_SelectionChanged"/>
-                                    </StackPanel>
-                                </DockPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

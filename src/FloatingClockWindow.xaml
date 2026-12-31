@@ -43,71 +43,42 @@
                            Foreground="#F4F6FC"/>
             </Border>
 
-            <!-- Video Sticker Clock (Bubbly rounded font, thick theme outline, translucent pastel fill) -->
+            <!-- Video Sticker Clock (Crystal-clear vector interior + bold outer theme contour, zero blur) -->
             <StackPanel x:Name="VideoClockPanel"
                         Grid.Row="1"
                         HorizontalAlignment="Right"
                         Visibility="Visible">
-                <Grid x:Name="VideoGlyphHost" HorizontalAlignment="Right">
-                    <Grid.Effect>
-                        <DropShadowEffect x:Name="VideoClockGlow"
-                                          Color="#E6A8C8"
-                                          BlurRadius="16"
-                                          ShadowDepth="2"
-                                          Opacity="0.62"/>
-                    </Grid.Effect>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Canvas x:Name="VideoHourCanvas" Width="96" Height="82" Margin="0,0,2,0"/>
-                        <Canvas x:Name="VideoColonCanvas" Width="26" Height="82" Margin="0,0,2,0"/>
-                        <Canvas x:Name="VideoMinCanvas" Width="96" Height="82"/>
-                    </StackPanel>
-                </Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Canvas x:Name="VideoHourCanvas" Width="96" Height="82" Margin="0,0,2,0"/>
+                    <Canvas x:Name="VideoColonCanvas" Width="26" Height="82" Margin="0,0,2,0"/>
+                    <Canvas x:Name="VideoMinCanvas" Width="96" Height="82"/>
+                </StackPanel>
 
                 <Border x:Name="VideoMetaPill"
                         HorizontalAlignment="Right"
-                        Margin="0,-2,4,0"
+                        Margin="0,2,2,0"
                         CornerRadius="11"
-                        Background="#5C0E101A"
-                        BorderBrush="#88E6A8C8"
+                        Background="#120E101A"
+                        BorderBrush="#AFE6A8C8"
                         BorderThickness="1.2"
-                        Padding="11,2.5">
-                    <TextBlock x:Name="VideoMetaText"
-                               Text="..."
-                               FontSize="11.5"
-                               FontWeight="Bold"
-                               Foreground="#F4F7FF">
-                        <TextBlock.Effect>
-                            <DropShadowEffect Color="#000000" BlurRadius="5" ShadowDepth="1" Opacity="0.75"/>
-                        </TextBlock.Effect>
-                    </TextBlock>
+                        Padding="10,2">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Canvas x:Name="VideoDatePrefixCanvas" Width="130" Height="22"/>
+                        <Canvas x:Name="VideoDateSecCanvas" Width="38" Height="22"/>
+                    </StackPanel>
                 </Border>
             </StackPanel>
 
-            <!-- Standard Clock (Outlined Neon / Clean) -->
+            <!-- Standard Clock (Outlined / Clean — Crystal-clear vector interior + bold outer theme contour) -->
             <StackPanel x:Name="StandardClockPanel"
                         Grid.Row="1"
                         HorizontalAlignment="Right"
                         Visibility="Collapsed">
-                <Canvas x:Name="StandardGlyphCanvas" Width="240" Height="78" HorizontalAlignment="Right">
-                    <Canvas.Effect>
-                        <DropShadowEffect x:Name="StdClockGlow"
-                                          Color="#E6A8C8"
-                                          BlurRadius="16"
-                                          ShadowDepth="0"
-                                          Opacity="0.65"/>
-                    </Canvas.Effect>
-                </Canvas>
-                <TextBlock x:Name="StandardDateText"
-                           Text="..."
-                           HorizontalAlignment="Right"
-                           FontSize="13.5"
-                           FontWeight="SemiBold"
-                           Foreground="#F2F5FC"
-                           Margin="0,2,4,0">
-                    <TextBlock.Effect>
-                        <DropShadowEffect Color="#000000" BlurRadius="6" ShadowDepth="1" Opacity="0.88"/>
-                    </TextBlock.Effect>
-                </TextBlock>
+                <Canvas x:Name="StandardGlyphCanvas" Width="240" Height="78" HorizontalAlignment="Right"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3,2,0">
+                    <Canvas x:Name="StandardDatePrefixCanvas" Width="156" Height="24"/>
+                    <Canvas x:Name="StandardDateSecCanvas" Width="42" Height="24"/>
+                </StackPanel>
             </StackPanel>
         </Grid>
     </Border>

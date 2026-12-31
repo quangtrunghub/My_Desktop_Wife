@@ -58,6 +58,7 @@ public sealed class DesktopClickHook : IDisposable
     private readonly Func<int, int, bool> _onMouseDownCheckOutsideCarousel;
     private readonly Func<bool> _isSuppressed;
     private readonly Action<int, int> _onDesktopSingleClick;
+    private readonly Func<IntPtr, bool>? _isWallpaperHostParent;
     private readonly LowLevelMouseProc _proc;
     private readonly StringBuilder _clsBuf = new(64);
 
@@ -67,20 +68,41 @@ public sealed class DesktopClickHook : IDisposable
     private long _downTick;
     private bool _disposed;
 
+    public bool IsInstalled => _hookId != IntPtr.Zero && !_disposed;
+
     public DesktopClickHook(
         Func<int, int, bool> onMouseDownCheckOutsideCarousel,
         Func<bool> isSuppressed,
-        Action<int, int> onDesktopSingleClick)
+        Action<int, int> onDesktopSingleClick,
+        Func<IntPtr, bool>? isWallpaperHostParent = null)
     {
         _onMouseDownCheckOutsideCarousel = onMouseDownCheckOutsideCarousel;
         _isSuppressed = isSuppressed;
         _onDesktopSingleClick = onDesktopSingleClick;
+        _isWallpaperHostParent = isWallpaperHostParent;
         _proc = HookCallback;
 
+        InstallHook();
+    }
+
+    private void InstallHook()
+    {
         using var curProc = Process.GetCurrentProcess();
         using var curMod = curProc.MainModule;
         IntPtr hMod = curMod != null ? GetModuleHandle(curMod.ModuleName) : IntPtr.Zero;
         _hookId = SetWindowsHookEx(WH_MOUSE_LL, _proc, hMod, 0);
+    }
+
+    public void Reinstall()
+    {
+        if (_disposed) return;
+        _armed = false;
+        if (_hookId != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_hookId);
+            _hookId = IntPtr.Zero;
+        }
+        InstallHook();
     }
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -132,12 +154,6 @@ public sealed class DesktopClickHook : IDisposable
     private bool IsDesktopSurfaceHwnd(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return false;
-        _clsBuf.Clear();
-        GetClassName(hwnd, _clsBuf, _clsBuf.Capacity);
-        var cls = _clsBuf.ToString();
-        if (cls is not ("SysListView32" or "SHELLDLL_DefView" or "WorkerW" or "Progman"))
-            return false;
-
         IntPtr root = GetAncestor(hwnd, GA_ROOT);
         if (root == IntPtr.Zero) root = hwnd;
 
@@ -147,8 +163,18 @@ public sealed class DesktopClickHook : IDisposable
 
         if (rootCls == "Progman")
             return true;
+
         if (rootCls == "WorkerW")
-            return FindWindowEx(root, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero || cls == "WorkerW";
+        {
+            if (FindWindowEx(root, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                return true;
+            if (_isWallpaperHostParent != null && _isWallpaperHostParent(root))
+                return true;
+
+            _clsBuf.Clear();
+            GetClassName(hwnd, _clsBuf, _clsBuf.Capacity);
+            return _clsBuf.ToString() == "WorkerW";
+        }
 
         return false;
     }

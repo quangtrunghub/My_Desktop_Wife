@@ -29,22 +29,18 @@
   - Tích hợp **Gemini AI** (`gemini-3.5-flash-lite`) khi nhập API Key cục bộ trong tab *Hình nền* (lưu riêng trong `Data/config.json`, không commit lên Git).
   - Tự động dùng chế độ **Offline** thông minh (làm sạch tên file & phân loại theo sắc độ màu) khi chưa có API Key hoặc mất mạng.
 - **Thanh Icon Bar (*Desktop Icon Dock*):**
-  - Thu gọn icon Desktop vào khay trong suốt gọn gàng phía trên Taskbar (chiều rộng tự thích nghi theo màn hình, độ dày cố định gọn `60 DIPs`).
+  - Thu gọn icon Desktop vào khay trong suốt gọn gàng phía trên Taskbar (chiều dài và độ dày tự thích nghi theo kích thước màn hình, phóng to hài hòa trên màn 4K/lớn).
   - **Nhấn giữ chuột trái (~0.2s) để kéo sắp xếp thứ tự icon** (tự động lưu vào `Data/config.json`, hỗ trợ tự cuộn khi kéo ra sát mép trái/phải, nhấn `Esc` để hủy).
   - Hỗ trợ cuộn ngang bằng chuột / `Ctrl + Scroll`, double-click mở app, phím `Del` đưa vào Thùng rác, và **tự động khôi phục an toàn icon gốc trên Desktop** khi thoát ứng dụng hoặc đăng xuất Windows.
-- **Sóng nhạc FFT 2048-point thời gian thực (WASAPI Loopback):**
-  - Bám sát ngay phía trên và đồng bộ chính xác theo chiều dài thanh Icon Bar.
-  - 3 kiểu hiển thị: **Đối xứng từ giữa**, **Cava chuẩn (Trái → Phải)**, **Sóng cong mượt (Lofi Wave)**; tự ngủ `0% CPU` khi không có âm thanh.
+- **Sóng nhạc FFT 2048-point hòa vào Taskbar (Native Win32 Layered Overlay • WASAPI Loopback):**
+  - Trải ngang xuyên suốt thanh **Taskbar** chính và **chạy phía sau toàn bộ icon, chữ, đồng hồ** nhờ kiến trúc `CreateDIBSection` + `UpdateLayeredWindow` cùng mặt nạ tách icon **1:1 theo pixel** (`PrintWindow` off-thread, 0 kéo bóng, 0% WebView2 IPC).
+  - Đồng bộ đúng **bảng 5 màu chủ đạo từ ảnh nền** kèm đổ bóng khối **3D có chiều sâu**; 3 kiểu sóng sắc nét: **Sóng Lofi mượt (Lofi Wave)**, **Dải lụa ánh sáng (Silk Ribbon)**, **Sóng giao thoa (Aurora Wave)**; tự ngủ `0% CPU` khi im lặng và tự ẩn khi Taskbar auto-hide hoặc mở app/game fullscreen.
 - **Đồng hồ màn chính & bố cục tự thích nghi đa màn hình / mixed-DPI:**
   - Tự co giãn theo kích thước `WorkingArea` và DPI từng màn hình (100%–200%+); đồng hồ chỉ hiển thị trên màn hình chính.
-  - 3 kiểu đồng hồ: **Theo Video**, **Viền Neon**, **Tối giản**. Có chế độ **luôn nổi (Always-on-Top)** xuyên chuột, tự mờ khi rê chuột qua và nút di chuyển/đặt lại vị trí.
+  - 3 kiểu đồng hồ: **Theo Video**, **Viền Neon**, **Tối giản** — thiết kế **viền ngoài đậm sắc nét (`CombinedGeometry` exclude) & lòng chữ pha lê trong suốt**, đồng bộ màu giữa **giờ/phút và thứ/ngày/tháng/năm/giây**. Có chế độ **luôn nổi (`HWND_TOPMOST`)** xuyên chuột, tự mờ khi rê chuột qua và nút di chuyển/đặt lại vị trí.
 
-### 3. Lịch trình, Nhắc uống nước & Tự động dọn sâu RAM
+### 3. Lịch trình & Nhắc uống nước
 - **Công tắc bật/tắt nhanh độc lập** cho cả **Lịch trình** (có checkbox hoàn thành hôm nay trực tiếp trên hình nền) và **Nhắc uống nước** trong cửa sổ Cài đặt, menu khay hệ thống và menu chuột phải của thanh Icon Bar.
-- **Tab `🧹 Dọn RAM` (Admin • 0 UAC lặp lại):**
-  - Dọn *Working Set* (trừ tiến trình đang dùng) và xả *Standby List* giống MSI Center.
-  - Tùy chỉnh chu kỳ (`5–240 phút`), ngưỡng % RAM kích hoạt và tùy chọn bỏ qua khi toàn màn hình.
-  - Sử dụng **Windows Scheduled Task** (`MyDesktopWife_AutoCleanRam`, SDDL) — chỉ duyệt UAC **1 lần duy nhất**, các lần tự dọn và bấm tay về sau không hỏi UAC nữa.
 
 ---
 
@@ -52,6 +48,9 @@
 
 | Thao tác | Chức năng |
 | --- | --- |
+| `Ctrl + Alt + M` | Chạy nhanh ứng dụng (khi đang tắt) / Mở hoặc đóng Cài đặt (khi đang chạy) |
+| `Ctrl + Alt + W` | Mở / đóng vòng xoay Hình nền (*Carousel*) trên màn hình đang đặt chuột |
+| `Ctrl + Alt + P` | Bật / tắt nhanh chế độ Desktop Pet nổi |
 | Click nhanh vào Pet | Chạy hoạt ảnh tương tác / đổi tư thế + phát voice & phụ đề |
 | Nhấn giữ chuột trái vào Pet *(Marian ngồi)* | Ngắm và bắn hạ mini Rapture & Chatterbox |
 | Kéo Pet *(hoặc `Shift + kéo` khi khóa)* | Di chuyển vị trí nhân vật |
@@ -69,9 +68,6 @@
 
 | Tham số | Mô tả |
 | --- | --- |
-| `MyDesktopWife.exe --clean-ram [--force]` | Dọn sâu RAM (`--force` bỏ qua điều kiện ngưỡng/toàn màn hình) |
-| `MyDesktopWife.exe --install-ram-task <phút>` | Đăng ký/cập nhật Scheduled Task dọn RAM *(cần quyền Admin)* |
-| `MyDesktopWife.exe --remove-ram-task` | Gỡ Scheduled Task dọn RAM *(cần quyền Admin)* |
 | `MyDesktopWife.exe --restore-icons` | Khôi phục khẩn cấp hiển thị icon gốc trên Windows Desktop |
 
 ---
@@ -87,11 +83,12 @@ MyDesktopWife/
 │   └── Voices/               # Voice JP/EN tách riêng: marian/, guilty/, ade/
 ├── src/
 │   ├── Models/               # AppConfig, WallpaperConfig, ScheduleItem
-│   ├── Services/             # AudioVisualizer, DesktopIcon, DesktopClickHook,
-│   │                         # MemoryCleaner, WallpaperNaming, Reminder, Voice, Tray, Config
+│   ├── Services/             # AudioVisualizer, DesktopIcon, DesktopClickHook, GlobalHotkey,
+│   │                         # Shortcut, TaskbarLayoutHelper, WallpaperNaming, Reminder, Voice, Tray, Config
 │   ├── MainWindow.*          # Điều phối Pet, Hitbox, Hình nền, Carousel, Dock & Đồng hồ
-│   ├── ManagerWindow.*       # Cửa sổ Cài đặt 5 tab (Lịch trình, Nước & Giọng, Nhân vật, Hình nền, Dọn RAM)
+│   ├── ManagerWindow.*       # Cửa sổ Cài đặt 4 tab (Lịch trình, Nước & Giọng, Nhân vật, Hình nền)
 │   ├── DesktopIconDockWindow.*
+│   ├── TaskbarVisualizerWindow.cs
 │   ├── FloatingClockWindow.*
 │   ├── WallpaperHostForm.cs
 │   └── WallpaperCarouselForm.cs

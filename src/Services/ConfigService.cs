@@ -21,7 +21,10 @@ public sealed class ConfigService
     private readonly string _configPath;
     public string WallpapersDir { get; }
     public string ThumbsDir { get; }
+    public string ScaledDir { get; }
     public AppConfig Config { get; private set; }
+
+    private const string ExifCacheMarkerFile = ".exif_v2";
 
     public ConfigService()
     {
@@ -31,8 +34,142 @@ public sealed class ConfigService
         Directory.CreateDirectory(WallpapersDir);
         ThumbsDir = Path.Combine(WallpapersDir, ".thumbs");
         Directory.CreateDirectory(ThumbsDir);
+        EnsureExifCacheVersion(ThumbsDir);
+        ScaledDir = Path.Combine(WallpapersDir, ".scaled");
+        Directory.CreateDirectory(ScaledDir);
+        EnsureExifCacheVersion(ScaledDir);
         _configPath = Path.Combine(dataDir, "config.json");
         Config = Load();
+    }
+
+    private static void EnsureExifCacheVersion(string dir)
+    {
+        try
+        {
+            var marker = Path.Combine(dir, ExifCacheMarkerFile);
+            if (!File.Exists(marker))
+            {
+                foreach (var jpg in Directory.EnumerateFiles(dir, "*.jpg"))
+                {
+                    try { File.Delete(jpg); } catch { }
+                }
+                File.WriteAllText(marker, DateTime.UtcNow.ToString("O"));
+            }
+            else
+            {
+                foreach (var tmp in Directory.EnumerateFiles(dir, ".tmp_*.jpg"))
+                {
+                    try { File.Delete(tmp); } catch { }
+                }
+            }
+        }
+        catch { }
+    }
+
+    public static long GetAssetVersionStamp(string relativeAssetPath)
+    {
+        try
+        {
+            var full = Path.Combine(AppContext.BaseDirectory, "Assets", relativeAssetPath);
+            if (File.Exists(full)) return File.GetLastWriteTimeUtc(full).Ticks;
+        }
+        catch { }
+        return 1;
+    }
+
+    public static void ApplyExifOrientation(Image img)
+    {
+        try
+        {
+            if (img.PropertyIdList == null || Array.IndexOf(img.PropertyIdList, 0x0112) < 0)
+                return;
+            var prop = img.GetPropertyItem(0x0112);
+            if (prop?.Value == null || prop.Value.Length < 2)
+                return;
+
+            ushort ori = BitConverter.ToUInt16(prop.Value, 0);
+            RotateFlipType rft = ori switch
+            {
+                2 => RotateFlipType.RotateNoneFlipX,
+                3 => RotateFlipType.Rotate180FlipNone,
+                4 => RotateFlipType.RotateNoneFlipY,
+                5 => RotateFlipType.Rotate90FlipX,
+                6 => RotateFlipType.Rotate90FlipNone,
+                7 => RotateFlipType.Rotate270FlipX,
+                8 => RotateFlipType.Rotate270FlipNone,
+                _ => RotateFlipType.RotateNoneFlipNone
+            };
+
+            if (rft != RotateFlipType.RotateNoneFlipNone)
+            {
+                img.RotateFlip(rft);
+            }
+            try { img.RemovePropertyItem(0x0112); } catch { }
+        }
+        catch { }
+    }
+
+    private static BitmapSource ApplyExifOrientationWic(BitmapFrame frame)
+    {
+        try
+        {
+            if (frame.Metadata is not BitmapMetadata meta) return frame;
+
+            ushort ori = 1;
+            string[] queries = { "/app1/ifd/{ushort=274}", "/ifd/{ushort=274}", "/xmp/tiff:Orientation" };
+            foreach (var q in queries)
+            {
+                try
+                {
+                    if (!meta.ContainsQuery(q)) continue;
+                    var raw = meta.GetQuery(q);
+                    if (raw is ushort u) { ori = u; break; }
+                    if (raw is int i && i is >= 1 and <= 8) { ori = (ushort)i; break; }
+                    if (raw is byte b && b is >= 1 and <= 8) { ori = b; break; }
+                    if (raw is string s && ushort.TryParse(s.Trim(), out var parsed) && parsed is >= 1 and <= 8) { ori = parsed; break; }
+                }
+                catch { }
+            }
+
+            if (ori is < 2 or > 8) return frame;
+
+            var group = new TransformGroup();
+            switch (ori)
+            {
+                case 2:
+                    group.Children.Add(new ScaleTransform(-1, 1));
+                    break;
+                case 3:
+                    group.Children.Add(new RotateTransform(180));
+                    break;
+                case 4:
+                    group.Children.Add(new ScaleTransform(1, -1));
+                    break;
+                case 5:
+                    group.Children.Add(new RotateTransform(90));
+                    group.Children.Add(new ScaleTransform(-1, 1));
+                    break;
+                case 6:
+                    group.Children.Add(new RotateTransform(90));
+                    break;
+                case 7:
+                    group.Children.Add(new RotateTransform(270));
+                    group.Children.Add(new ScaleTransform(-1, 1));
+                    break;
+                case 8:
+                    group.Children.Add(new RotateTransform(270));
+                    break;
+            }
+            group.Freeze();
+
+            var tb = new TransformedBitmap(frame, group);
+            tb.Freeze();
+            return tb;
+        }
+        catch
+        {
+            return frame;
+        }
     }
 
     private AppConfig Load()
@@ -47,8 +184,6 @@ public sealed class ConfigService
                 {
                     cfg.Schedules ??= new List<ScheduleItem>();
                     cfg.WaterIntervalMinutes = Math.Clamp(cfg.WaterIntervalMinutes, 1, 480);
-                    cfg.AutoCleanRamIntervalMinutes = Math.Clamp(cfg.AutoCleanRamIntervalMinutes <= 0 ? 20 : cfg.AutoCleanRamIntervalMinutes, 5, 240);
-                    cfg.AutoCleanRamMinUsagePercent = cfg.AutoCleanRamMinUsagePercent <= 0 ? 0 : Math.Clamp(cfg.AutoCleanRamMinUsagePercent, 40, 95);
                     cfg.Scale = Math.Clamp(cfg.Scale, 0.35, 1.8);
                     cfg.BubbleScale = Math.Clamp(cfg.BubbleScale <= 0 ? 1.0 : cfg.BubbleScale, 0.6, 1.6);
                     cfg.BubbleOffsetX = Math.Clamp(cfg.BubbleOffsetX, -60, 220);
@@ -60,7 +195,12 @@ public sealed class ConfigService
                     cfg.HitboxOffsetY = Math.Clamp(cfg.HitboxOffsetY, -80, 80);
 
                     cfg.Wallpaper ??= WallpaperConfig.CreateDefault();
+                    var prevPrimary = cfg.Wallpaper.LastPrimaryDeviceName;
                     SanitizeWallpaperConfig(cfg.Wallpaper);
+                    if (!string.Equals(prevPrimary, cfg.Wallpaper.LastPrimaryDeviceName, StringComparison.Ordinal))
+                    {
+                        Save(cfg);
+                    }
                     return cfg;
                 }
             }
@@ -86,12 +226,7 @@ public sealed class ConfigService
             "clean" => "clean",
             _ => "video"
         };
-        wp.VisualizerStyle = wp.VisualizerStyle?.ToLowerInvariant() switch
-        {
-            "bars" => "bars",
-            "wave" => "wave",
-            _ => "mirror"
-        };
+        wp.VisualizerStyle = WallpaperConfig.NormalizeVisualizerStyle(wp.VisualizerStyle);
         wp.ClockOpacity = Math.Clamp(wp.ClockOpacity <= 0 ? 0.68 : wp.ClockOpacity, 0.20, 1.00);
         wp.ClockScale = Math.Clamp(wp.ClockScale <= 0 ? 1.0 : wp.ClockScale, 0.60, 1.50);
         wp.ThemeAccentHex = string.IsNullOrWhiteSpace(wp.ThemeAccentHex) ? "#E6A8C8" : wp.ThemeAccentHex;
@@ -138,20 +273,60 @@ public sealed class ConfigService
             }
         }
 
+        SyncPrimaryMonitorSwap(wp);
+
         PruneOrphanThumbnails(validIds);
+    }
+
+    public bool SyncPrimaryMonitorSwap(WallpaperConfig wp)
+    {
+        var curPrimary = System.Windows.Forms.Screen.PrimaryScreen?.DeviceName?.Trim();
+        if (string.IsNullOrWhiteSpace(curPrimary)) return false;
+
+        if (string.IsNullOrWhiteSpace(wp.LastPrimaryDeviceName))
+        {
+            wp.LastPrimaryDeviceName = curPrimary;
+            return true;
+        }
+
+        if (!string.Equals(wp.LastPrimaryDeviceName, curPrimary, StringComparison.OrdinalIgnoreCase))
+        {
+            var oldState = wp.GetOrCreateMonitorState(wp.LastPrimaryDeviceName);
+            var newState = wp.GetOrCreateMonitorState(curPrimary);
+            (oldState.GalleryItemId, newState.GalleryItemId) = (newState.GalleryItemId, oldState.GalleryItemId);
+            wp.LastPrimaryDeviceName = curPrimary;
+            return true;
+        }
+
+        return false;
     }
 
     private void PruneOrphanThumbnails(HashSet<string> validIds)
     {
         try
         {
-            if (!Directory.Exists(ThumbsDir)) return;
-            foreach (var path in Directory.EnumerateFiles(ThumbsDir, "*.jpg"))
+            if (Directory.Exists(ThumbsDir))
             {
-                var id = Path.GetFileNameWithoutExtension(path);
-                if (!validIds.Contains(id))
+                foreach (var path in Directory.EnumerateFiles(ThumbsDir, "*.jpg"))
                 {
-                    try { File.Delete(path); } catch { }
+                    var id = Path.GetFileNameWithoutExtension(path);
+                    if (!validIds.Contains(id))
+                    {
+                        try { File.Delete(path); } catch { }
+                    }
+                }
+            }
+            if (Directory.Exists(ScaledDir))
+            {
+                foreach (var path in Directory.EnumerateFiles(ScaledDir, "*.jpg"))
+                {
+                    var name = Path.GetFileNameWithoutExtension(path);
+                    int sep = name.IndexOf('_');
+                    var id = sep > 0 ? name[..sep] : name;
+                    if (!validIds.Contains(id))
+                    {
+                        try { File.Delete(path); } catch { }
+                    }
                 }
             }
         }
@@ -252,6 +427,7 @@ public sealed class ConfigService
         {
             using var fs = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var srcImg = Image.FromStream(fs, useEmbeddedColorManagement: false, validateImageData: true);
+            ApplyExifOrientation(srcImg);
             SaveScaledJpeg(srcImg, thumbPath);
             return true;
         }
@@ -268,24 +444,21 @@ public sealed class ConfigService
             using var fs = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             if (decoder.Frames.Count == 0) return false;
-            var frame = decoder.Frames[0];
-            if (frame.PixelWidth < 1 || frame.PixelHeight < 1) return false;
+            var oriented = ApplyExifOrientationWic(decoder.Frames[0]);
+            if (oriented.PixelWidth < 1 || oriented.PixelHeight < 1) return false;
 
-            double ratio = Math.Min(ThumbMaxW / (double)frame.PixelWidth, ThumbMaxH / (double)frame.PixelHeight);
+            double ratio = Math.Min(ThumbMaxW / (double)oriented.PixelWidth, ThumbMaxH / (double)oriented.PixelHeight);
             if (ratio > 1.0) ratio = 1.0;
 
-            BitmapSource source = frame;
+            BitmapSource source = oriented;
             if (ratio < 0.999)
             {
-                var transformed = new TransformedBitmap(frame, new ScaleTransform(ratio, ratio));
+                var transformed = new TransformedBitmap(oriented, new ScaleTransform(ratio, ratio));
                 transformed.Freeze();
                 source = transformed;
             }
 
-            var encoder = new JpegBitmapEncoder { QualityLevel = (int)ThumbJpegQuality };
-            encoder.Frames.Add(BitmapFrame.Create(source));
-            using var outFs = new FileStream(thumbPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            encoder.Save(outFs);
+            SaveWicJpegAtomic(source, thumbPath, (int)ThumbJpegQuality);
             return true;
         }
         catch
@@ -354,27 +527,7 @@ public sealed class ConfigService
         int tw = Math.Max(2, (int)Math.Round(srcImg.Width * ratio));
         int th = Math.Max(2, (int)Math.Round(srcImg.Height * ratio));
 
-        using var bmp = new Bitmap(tw, th, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.Clear(System.Drawing.Color.Black);
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.CompositingQuality = CompositingQuality.HighQuality;
-            g.SmoothingMode = SmoothingMode.HighQuality;
-            g.DrawImage(srcImg, 0, 0, tw, th);
-        }
-
-        var jpegCodec = ImageCodecInfo.GetImageEncoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
-        if (jpegCodec != null)
-        {
-            using var ep = new EncoderParameters(1);
-            ep.Param[0] = new EncoderParameter(Encoder.Quality, ThumbJpegQuality);
-            bmp.Save(thumbPath, jpegCodec, ep);
-        }
-        else
-        {
-            bmp.Save(thumbPath, ImageFormat.Jpeg);
-        }
+        SaveScaledJpegExact(srcImg, thumbPath, tw, th, ThumbJpegQuality);
     }
 
     public void DeleteThumbnail(string id)
@@ -386,14 +539,142 @@ public sealed class ConfigService
             if (File.Exists(thumbPath)) File.Delete(thumbPath);
         }
         catch { }
+        try
+        {
+            if (Directory.Exists(ScaledDir))
+            {
+                foreach (var f in Directory.EnumerateFiles(ScaledDir, $"{id}_*.jpg"))
+                {
+                    try { File.Delete(f); } catch { }
+                }
+            }
+        }
+        catch { }
     }
 
-    public void EnsureAllThumbnailsBackground()
+    public string? TryGetCachedDisplayScaledWallpaper(WallpaperGalleryItem item, int targetW, int targetH)
+    {
+        if (item == null || item.IsVideo || string.IsNullOrWhiteSpace(item.Id) || targetW <= 0 || targetH <= 0)
+            return null;
+        var scaledName = $"{item.Id}_{targetW}x{targetH}.jpg";
+        return File.Exists(Path.Combine(ScaledDir, scaledName)) ? scaledName : null;
+    }
+
+    public string? EnsureDisplayScaledWallpaper(WallpaperGalleryItem item, int targetW, int targetH)
+    {
+        if (item == null || item.IsVideo || string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.FileName))
+            return null;
+        if (targetW <= 0 || targetH <= 0) return null;
+
+        try
+        {
+            Directory.CreateDirectory(ScaledDir);
+            var scaledName = $"{item.Id}_{targetW}x{targetH}.jpg";
+            var scaledPath = Path.Combine(ScaledDir, scaledName);
+            if (File.Exists(scaledPath)) return scaledName;
+
+            var srcPath = Path.Combine(WallpapersDir, item.FileName);
+            if (!File.Exists(srcPath)) return null;
+
+            var ext = Path.GetExtension(item.FileName).ToLowerInvariant();
+            if (ext is ".jpg" or ".jpeg" or ".png")
+            {
+                using var fs = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var srcImg = Image.FromStream(fs, useEmbeddedColorManagement: false, validateImageData: false);
+                ApplyExifOrientation(srcImg);
+                if (srcImg.Width <= targetW * 1.10 && srcImg.Height <= targetH * 1.10) return null;
+
+                double coverRatio = Math.Max(targetW / (double)Math.Max(1, srcImg.Width), targetH / (double)Math.Max(1, srcImg.Height));
+                int tw = Math.Max(2, (int)Math.Round(srcImg.Width * coverRatio));
+                int th = Math.Max(2, (int)Math.Round(srcImg.Height * coverRatio));
+                SaveScaledJpegExact(srcImg, scaledPath, tw, th, 92L);
+                return File.Exists(scaledPath) ? scaledName : null;
+            }
+            if (ext == ".webp")
+            {
+                using var fs = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                if (decoder.Frames.Count == 0) return null;
+                var oriented = ApplyExifOrientationWic(decoder.Frames[0]);
+                if (oriented.PixelWidth <= targetW * 1.10 && oriented.PixelHeight <= targetH * 1.10) return null;
+
+                double coverRatio = Math.Max(targetW / (double)Math.Max(1, oriented.PixelWidth), targetH / (double)Math.Max(1, oriented.PixelHeight));
+                var transformed = new TransformedBitmap(oriented, new ScaleTransform(coverRatio, coverRatio));
+                transformed.Freeze();
+                SaveWicJpegAtomic(transformed, scaledPath, 92);
+                return File.Exists(scaledPath) ? scaledName : null;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static void SaveWicJpegAtomic(BitmapSource source, string outPath, int quality)
+    {
+        var dir = Path.GetDirectoryName(outPath) ?? ".";
+        Directory.CreateDirectory(dir);
+        var tmpPath = Path.Combine(dir, $".tmp_{Guid.NewGuid():N}.jpg");
+        try
+        {
+            var encoder = new JpegBitmapEncoder { QualityLevel = quality };
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using (var outFs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                encoder.Save(outFs);
+            }
+            File.Move(tmpPath, outPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+            throw;
+        }
+    }
+
+    private static void SaveScaledJpegExact(Image srcImg, string outPath, int tw, int th, long quality)
+    {
+        var dir = Path.GetDirectoryName(outPath) ?? ".";
+        Directory.CreateDirectory(dir);
+        var tmpPath = Path.Combine(dir, $".tmp_{Guid.NewGuid():N}.jpg");
+        try
+        {
+            using var bmp = new Bitmap(tw, th, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(System.Drawing.Color.Black);
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.CompositingQuality = CompositingQuality.HighQuality;
+                g.SmoothingMode = SmoothingMode.HighQuality;
+                g.DrawImage(srcImg, 0, 0, tw, th);
+            }
+
+            var jpegCodec = ImageCodecInfo.GetImageEncoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
+            if (jpegCodec != null)
+            {
+                using var ep = new EncoderParameters(1);
+                ep.Param[0] = new EncoderParameter(Encoder.Quality, quality);
+                bmp.Save(tmpPath, jpegCodec, ep);
+            }
+            else
+            {
+                bmp.Save(tmpPath, ImageFormat.Jpeg);
+            }
+            File.Move(tmpPath, outPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+            throw;
+        }
+    }
+
+    public void EnsureAllThumbnailsBackground(int delayMs = 2500)
     {
         var items = Config.Wallpaper.Gallery?.ToList();
         if (items == null || items.Count == 0) return;
-        _ = Task.Run(() =>
+        _ = Task.Run(async () =>
         {
+            if (delayMs > 0) await Task.Delay(delayMs);
             foreach (var item in items)
             {
                 EnsureThumbnail(item);

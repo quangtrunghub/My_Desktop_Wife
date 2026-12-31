@@ -30,6 +30,7 @@ public sealed class WallpaperCarouselForm : Form
     private const int DWMWA_BORDER_COLOR = 34;
     private const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
     private static readonly IntPtr HWND_TOPMOST = new(-1);
+    private const int WM_DPICHANGED = 0x02E0;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
@@ -37,6 +38,9 @@ public sealed class WallpaperCarouselForm : Form
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MARGINS { public int Left, Right, Top, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS margins);
@@ -52,6 +56,9 @@ public sealed class WallpaperCarouselForm : Form
 
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     [DllImport("user32.dll")]
     private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
@@ -80,18 +87,7 @@ public sealed class WallpaperCarouselForm : Form
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT { public int X, Y; }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
-
-    [DllImport("shcore.dll")]
-    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
-
     private const uint GA_ROOT = 2;
-    private const uint MONITOR_DEFAULTTONEAREST = 2;
-    private const int MDT_EFFECTIVE_DPI = 0;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -118,9 +114,11 @@ public sealed class WallpaperCarouselForm : Form
     private int _animToken;
     private int _lastWidth;
     private int _lastHeight;
+    private Rectangle _targetBounds;
     private int _curPadX = PadX;
     private int _curPadTop = PadTop;
     private int _curPadBottom = PadBottom;
+    private double _currentMonitorDpiScale = 1.0;
     private DateTime _openingGuardUntilUtc = DateTime.MinValue;
     private string _targetMonitorDeviceName = "";
 
@@ -129,17 +127,29 @@ public sealed class WallpaperCarouselForm : Form
     public bool IsClosing => _isClosing && !IsDisposed;
     public bool IsFileDialogOpen => _isFileDialogOpen;
     public DateTime LastClosedUtc { get; private set; } = DateTime.MinValue;
-    public Rectangle VisibleCardBounds => new(
-        Bounds.Left + _curPadX,
-        Bounds.Top + _curPadTop,
-        Math.Max(1, Bounds.Width - _curPadX * 2),
-        Math.Max(1, Bounds.Height - _curPadTop - _curPadBottom));
+    public Rectangle VisibleCardBounds
+    {
+        get
+        {
+            Rectangle b = _targetBounds;
+            if (IsHandleCreated && GetWindowRect(Handle, out var rc))
+            {
+                b = Rectangle.FromLTRB(rc.Left, rc.Top, rc.Right, rc.Bottom);
+            }
+            return new Rectangle(
+                b.Left + _curPadX,
+                b.Top + _curPadTop,
+                Math.Max(1, b.Width - _curPadX * 2),
+                Math.Max(1, b.Height - _curPadTop - _curPadBottom));
+        }
+    }
 
     public event Action<string, string>? WallpaperApplied;
     public event Action? GalleryChanged;
     public event Action<IReadOnlyList<(WallpaperGalleryItem Item, string OriginalName)>>? GalleryItemsAdded;
     public event Action<string, string>? GalleryItemRenamed;
     public event Action? OpenSettingsRequested;
+    public event Action? CarouselParked;
 
     protected override bool ShowWithoutActivation => !_isOpen && !_isOpening;
 
@@ -181,6 +191,37 @@ public sealed class WallpaperCarouselForm : Form
                 return;
             CloseCarousel();
         };
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_DPICHANGED)
+        {
+            // Prevent .NET 10 WinForms from rescaling physical bounds when moving across mixed-DPI monitors
+            m.Result = IntPtr.Zero;
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    private void ApplyExactPhysicalBounds(int x, int y, int w, int h, bool showTopMost)
+    {
+        _targetBounds = new Rectangle(x, y, w, h);
+        _lastWidth = w;
+        _lastHeight = h;
+
+        if (!IsHandleCreated) return;
+        IntPtr insertAfter = showTopMost ? HWND_TOPMOST : IntPtr.Zero;
+        uint flags = showTopMost ? SWP_SHOWWINDOW : (SWP_NOACTIVATE | SWP_NOZORDER);
+        SetWindowPos(Handle, insertAfter, x, y, w, h, flags);
+
+        if (GetWindowRect(Handle, out var actual)
+            && (actual.Left != x || actual.Top != y || (actual.Right - actual.Left) != w || (actual.Bottom - actual.Top) != h))
+        {
+            SetWindowPos(Handle, insertAfter, x, y, w, h, flags);
+        }
+
+        _webView.Bounds = new Rectangle(0, 0, w, h);
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -237,39 +278,21 @@ public sealed class WallpaperCarouselForm : Form
         }
     }
 
-    private static (double ScaleX, double ScaleY) GetMonitorDpiScale(Screen screen)
+    private static (int Width, int Height, int PadX, int PadTop, int PadBottom) ComputePopupBounds(MonitorLayoutInfo info)
     {
-        try
-        {
-            var pt = new POINT
-            {
-                X = screen.Bounds.Left + screen.Bounds.Width / 2,
-                Y = screen.Bounds.Top + screen.Bounds.Height / 2
-            };
-            IntPtr hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-            if (hmon != IntPtr.Zero && GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, out uint dpiX, out uint dpiY) == 0 && dpiX > 0 && dpiY > 0)
-            {
-                return (dpiX / 96.0, dpiY / 96.0);
-            }
-        }
-        catch { }
-        return (1.0, 1.0);
-    }
-
-    private static (int Width, int Height, int PadX, int PadTop, int PadBottom) ComputePopupBounds(Screen target)
-    {
-        var wa = target.WorkingArea;
-        var (sx, sy) = GetMonitorDpiScale(target);
+        var wa = info.EffectiveWork;
+        var sx = info.ScaleX;
+        var sy = info.ScaleY;
         double workWDip = Math.Max(360, wa.Width / sx);
         double workHDip = Math.Max(260, wa.Height / sy);
 
         double minCardWDip = Math.Min(680, workWDip * 0.90);
-        double maxCardWDip = Math.Min(1160, workWDip * 0.72);
+        double maxCardWDip = Math.Min(1160, workWDip * 0.70);
         double cardWDip = Math.Clamp(Math.Round(workWDip * 0.58), minCardWDip, Math.Max(minCardWDip, maxCardWDip));
 
-        double minCardHDip = Math.Min(400, workHDip * 0.84);
-        double maxCardHDip = Math.Min(680, workHDip * 0.68);
-        double cardHDip = Math.Clamp(Math.Round(workHDip * 0.56), minCardHDip, Math.Max(minCardHDip, maxCardHDip));
+        double minCardHDip = Math.Min(390, workHDip * 0.80);
+        double maxCardHDip = Math.Min(560, workHDip * 0.60);
+        double cardHDip = Math.Clamp(Math.Round(cardWDip * 0.52), minCardHDip, Math.Max(minCardHDip, maxCardHDip));
 
         int padX = (int)Math.Round(PadX * sx);
         int padTop = (int)Math.Round(PadTop * sy);
@@ -287,10 +310,13 @@ public sealed class WallpaperCarouselForm : Form
         {
             var primary = Screen.PrimaryScreen ?? Screen.AllScreens[0];
             _targetMonitorDeviceName = primary.DeviceName;
-            var (w, h, padX, padTop, padBottom) = ComputePopupBounds(primary);
+            var info = TaskbarLayoutHelper.GetLiveMonitorInfo(primary);
+            _currentMonitorDpiScale = info.ScaleX;
+            var (w, h, padX, padTop, padBottom) = ComputePopupBounds(info);
             _curPadX = padX;
             _curPadTop = padTop;
             _curPadBottom = padBottom;
+            _targetBounds = new Rectangle(-32000, -32000, w, h);
             _lastWidth = w;
             _lastHeight = h;
 
@@ -303,9 +329,9 @@ public sealed class WallpaperCarouselForm : Form
             await EnsureWebViewInitializedAsync(env);
             if (_readyTcs != null)
             {
-                await Task.WhenAny(_readyTcs.Task, Task.Delay(5000));
+                await Task.WhenAny(_readyTcs.Task, Task.Delay(8000));
             }
-            if (_ready)
+            if (_ready && !_isOpening && !_isOpen)
             {
                 // Pre-decode all cached thumbnails & palettes offscreen so Click #1 is instant!
                 PushOpenState(focusItemId: null, animate: false);
@@ -317,11 +343,29 @@ public sealed class WallpaperCarouselForm : Form
             _isPreWarming = false;
             if (!_isOpening && !_isOpen && IsHandleCreated && !IsDisposed)
             {
+                try
+                {
+                    if (_webView.CoreWebView2 != null)
+                        _webView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+                }
+                catch { }
                 SetWindowPos(Handle, IntPtr.Zero, -32000, -32000, _lastWidth, _lastHeight,
                     SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
                 SetLayeredWindowAttributes(Handle, 0, 0, LWA_ALPHA);
             }
         }
+    }
+
+    public void ResetTransientStateAfterUnlock()
+    {
+        if (IsDisposed || !IsHandleCreated || _isOpen || _isOpening) return;
+        _isClosing = false;
+        int ex = GetWindowLong(Handle, GWL_EXSTYLE);
+        ex |= WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+        SetWindowLong(Handle, GWL_EXSTYLE, ex);
+        SetLayeredWindowAttributes(Handle, 0, 0, LWA_ALPHA);
+        SetWindowPos(Handle, IntPtr.Zero, -32000, -32000, _lastWidth, _lastHeight,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
     }
 
     private async Task EnsureWebViewInitializedAsync(CoreWebView2Environment env)
@@ -348,7 +392,7 @@ public sealed class WallpaperCarouselForm : Form
             core.SetVirtualHostNameToFolderMapping("gallery.local", _configService.WallpapersDir, CoreWebView2HostResourceAccessKind.Allow);
 
             core.WebMessageReceived += Core_WebMessageReceived;
-            core.Navigate($"https://app.local/Spine/carousel.html?v={DateTime.UtcNow.Ticks}");
+            core.Navigate($"https://app.local/Spine/carousel.html?v={ConfigService.GetAssetVersionStamp(Path.Combine("Spine", "carousel.html"))}");
             ApplyDwmTransparencyOnce();
         }
         catch (Exception ex)
@@ -364,7 +408,7 @@ public sealed class WallpaperCarouselForm : Form
         _isClosing = false;
         _isOpening = true;
         _isPreWarming = false;
-        _openingGuardUntilUtc = DateTime.UtcNow.AddMilliseconds(80);
+        _openingGuardUntilUtc = DateTime.UtcNow.AddMilliseconds(220);
         try
         {
             var screens = Screen.AllScreens;
@@ -373,19 +417,22 @@ public sealed class WallpaperCarouselForm : Form
                          ?? screens[0];
             _targetMonitorDeviceName = target.DeviceName;
 
-            var wa = target.WorkingArea;
-            var (w, h, padX, padTop, padBottom) = ComputePopupBounds(target);
+            var info = TaskbarLayoutHelper.GetLiveMonitorInfo(target);
+            _currentMonitorDpiScale = info.ScaleX;
+            var wa = info.EffectiveWork;
+            var (w, h, padX, padTop, padBottom) = ComputePopupBounds(info);
             _curPadX = padX;
             _curPadTop = padTop;
             _curPadBottom = padBottom;
-            int x = wa.Left + (wa.Width - w) / 2;
+            int x = Math.Clamp(wa.Left + (wa.Width - w) / 2, wa.Left, Math.Max(wa.Left, wa.Right - w));
             int y = Math.Clamp(wa.Top + (wa.Height - h) / 2 + (padBottom - padTop) / 2, wa.Top, Math.Max(wa.Top, wa.Bottom - h));
-
-            bool sameSize = (_lastWidth == w && _lastHeight == h);
 
             if (!IsHandleCreated)
             {
-                Bounds = new Rectangle(x, y, w, h);
+                _targetBounds = new Rectangle(x, y, w, h);
+                _lastWidth = w;
+                _lastHeight = h;
+                Bounds = _targetBounds;
                 Show();
                 ApplyDwmTransparencyOnce();
             }
@@ -397,7 +444,7 @@ public sealed class WallpaperCarouselForm : Form
 
             if (!_ready && _readyTcs != null)
             {
-                var finished = await Task.WhenAny(_readyTcs.Task, Task.Delay(5000));
+                var finished = await Task.WhenAny(_readyTcs.Task, Task.Delay(8000));
                 if (finished != _readyTcs.Task || !_ready) return;
             }
 
@@ -406,14 +453,7 @@ public sealed class WallpaperCarouselForm : Form
             ex &= ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
             SetWindowLong(Handle, GWL_EXSTYLE, ex);
 
-            uint flags = SWP_SHOWWINDOW | (sameSize ? SWP_NOSIZE : 0);
-            SetWindowPos(Handle, HWND_TOPMOST, x, y, w, h, flags);
-            if (!sameSize)
-            {
-                _lastWidth = w;
-                _lastHeight = h;
-                _webView.Bounds = new Rectangle(0, 0, w, h);
-            }
+            ApplyExactPhysicalBounds(x, y, w, h, showTopMost: true);
             SetLayeredWindowAttributes(Handle, 0, 255, LWA_ALPHA);
             _isOpen = true;
             try
@@ -433,7 +473,7 @@ public sealed class WallpaperCarouselForm : Form
                 _gallerySyncedToJs = true;
             }
 
-            _openingGuardUntilUtc = DateTime.UtcNow.AddMilliseconds(80);
+            _openingGuardUntilUtc = DateTime.UtcNow.AddMilliseconds(220);
             ForceForeground(Handle);
             Activate();
             _webView.Focus();
@@ -499,6 +539,7 @@ public sealed class WallpaperCarouselForm : Form
         SetWindowLong(Handle, GWL_EXSTYLE, ex);
         SetWindowPos(Handle, IntPtr.Zero, -32000, -32000, _lastWidth, _lastHeight,
             SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
+        CarouselParked?.Invoke();
     }
 
     public void RefreshGalleryCache()
@@ -548,6 +589,7 @@ public sealed class WallpaperCarouselForm : Form
             monitorLabel = GetMonitorLabel(_targetMonitorDeviceName),
             activeItemId = monState.GalleryItemId ?? "",
             focusItemId = focusItemId ?? "",
+            monitorDpiScale = _currentMonitorDpiScale,
             accent = wp.ThemeAccentHex,
             accent2 = wp.ThemeAccent2Hex,
             dynamicThemeEnabled = wp.DynamicThemeEnabled
@@ -561,14 +603,19 @@ public sealed class WallpaperCarouselForm : Form
         var wp = _configService.Config.Wallpaper;
         var monState = wp.GetOrCreateMonitorState(_targetMonitorDeviceName);
 
+        bool missingAnyThumb = false;
         var galleryPayload = wp.Gallery.Select(g =>
         {
             string thumbUrl = "";
-            var thumbFile = File.Exists(Path.Combine(_configService.ThumbsDir, $"{g.Id}.jpg"))
-                ? $"{g.Id}.jpg"
-                : _configService.EnsureThumbnail(g);
-            if (!string.IsNullOrEmpty(thumbFile))
-                thumbUrl = $"https://gallery.local/.thumbs/{Uri.EscapeDataString(thumbFile)}";
+            var thumbPath = Path.Combine(_configService.ThumbsDir, $"{g.Id}.jpg");
+            if (File.Exists(thumbPath))
+            {
+                thumbUrl = $"https://gallery.local/.thumbs/{Uri.EscapeDataString($"{g.Id}.jpg")}";
+            }
+            else
+            {
+                missingAnyThumb = true;
+            }
 
             return new
             {
@@ -580,12 +627,18 @@ public sealed class WallpaperCarouselForm : Form
             };
         }).ToList();
 
+        if (missingAnyThumb)
+        {
+            _configService.EnsureAllThumbnailsBackground(delayMs: 200);
+        }
+
         var payload = JsonSerializer.Serialize(new
         {
             monitorLabel = GetMonitorLabel(_targetMonitorDeviceName),
             activeItemId = monState.GalleryItemId ?? "",
             focusItemId = focusItemId ?? "",
             gallery = galleryPayload,
+            monitorDpiScale = _currentMonitorDpiScale,
             accent = wp.ThemeAccentHex,
             accent2 = wp.ThemeAccent2Hex,
             dynamicThemeEnabled = wp.DynamicThemeEnabled,
@@ -808,7 +861,7 @@ public sealed class WallpaperCarouselForm : Form
         _configService.Save();
 
         WallpaperApplied?.Invoke(_targetMonitorDeviceName, cleanId);
-        PushOpenState(cleanId);
+        PushFastShowState(cleanId);
     }
 
     private static void LogError(string msg)
